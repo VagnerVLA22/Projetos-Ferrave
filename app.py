@@ -67,10 +67,12 @@ def criar_banco():
                 CREATE TABLE IF NOT EXISTS cartoes_rfid (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
                     uid TEXT NOT NULL UNIQUE,
-                    nome TEXT,
-                    id_colaborador TEXT,
-                    os_atual TEXT,
-                    operacao TEXT,
+                    id_colaborador TEXT NOT NULL,
+                    os_atual TEXT NOT NULL,
+                    operacao TEXT NOT NULL,
+                    cliente TEXT,
+                    produto TEXT,
+                    quantidade_definida INTEGER DEFAULT 0,
                     data_cadastro TEXT,
                     ativo INTEGER DEFAULT 1
                 )
@@ -261,7 +263,7 @@ def abrir_os():
             if status_os_principal == 'Fechada':
                 return jsonify({'erro': f'A OS {os_numero} está fechada e não pode ter novas execuções.'}), 400
             
-            # Atualiza campos se necessário
+            # Atualiza campos se necessário (usando dados do cartão RFID)
             update_fields = []
             update_values = []
             cur.execute("SELECT cliente, produto, quantidade_definida FROM ordens_servico WHERE id = ?", (os_id,))
@@ -269,23 +271,26 @@ def abrir_os():
             if not current_os_main_data:
                 return jsonify({'erro': f'OS ID {os_id} não encontrada.'}), 404
             current_os_main_data = (current_os_main_data[0], current_os_main_data[1], current_os_main_data[2] if current_os_main_data[2] else 0)
-            
-            if cliente and (current_os_main_data[0] != cliente):
+
+            # Usar dados do cartão se disponíveis
+            cliente_cartao = cliente if cliente else ""
+            produto_cartao = produto if produto else ""
+            quantidade_cartao = quantidade_definida if quantidade_definida else 0
+
+            if cliente_cartao and (current_os_main_data[0] != cliente_cartao):
                 update_fields.append("cliente = ?")
-                update_values.append(cliente)
-            if produto and (current_os_main_data[1] != produto):
+                update_values.append(cliente_cartao)
+            if produto_cartao and (current_os_main_data[1] != produto_cartao):
                 update_fields.append("produto = ?")
-                update_values.append(produto)
-            if quantidade_definida is not None and (current_os_main_data[2] != quantidade_definida):
+                update_values.append(produto_cartao)
+            if quantidade_cartao > 0 and (current_os_main_data[2] != quantidade_cartao):
                 update_fields.append("quantidade_definida = ?")
-                update_values.append(quantidade_definida)
-            cliente = cliente if cliente else ""
-            produto = produto if produto else ""
-            
+                update_values.append(quantidade_cartao)
+
             if update_fields:
                 update_values.append(os_id)
                 cur.execute(f"UPDATE ordens_servico SET {', '.join(update_fields)} WHERE id = ?", tuple(update_values))
-                logging.info(f"OS {os_numero}: campos atualizados = {update_fields}")
+                logging.info(f"OS {os_numero}: campos atualizados via RFID = {update_fields}")
 
         else:
             # Se a OS principal não existe, cria ela
@@ -846,13 +851,16 @@ def cadastrar_cartao_rfid():
     """Cadastra um cartão RFID no sistema"""
     dados = request.get_json()
     uid = dados.get('uid', '').strip()
-    nome = dados.get('nome', '').strip()
     id_colaborador = dados.get('id_colaborador', '').strip()
     os_atual = dados.get('os_atual', '').strip()
     operacao = dados.get('operacao', '').strip()
+    cliente = dados.get('cliente', '').strip()
+    produto = dados.get('produto', '').strip()
+    quantidade_definida = int(dados.get('quantidade_definida', 0))
 
-    if not uid:
-        return jsonify({'erro': 'UID do cartão é obrigatório'}), 400
+    # Validações obrigatórias
+    if not uid or not id_colaborador or not os_atual or not operacao:
+        return jsonify({'erro': 'UID, ID do colaborador, OS atual e operação são obrigatórios'}), 400
 
     now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
@@ -865,16 +873,16 @@ def cadastrar_cartao_rfid():
             # Atualizar cartão existente
             cur.execute('''
                 UPDATE cartoes_rfid SET
-                    nome=?, id_colaborador=?, os_atual=?, operacao=?, data_cadastro=?
+                    id_colaborador=?, os_atual=?, operacao=?, cliente=?, produto=?, quantidade_definida=?, data_cadastro=?, ativo=1
                 WHERE uid=?
-            ''', (nome, id_colaborador, os_atual, operacao, now, uid))
+            ''', (id_colaborador, os_atual, operacao, cliente, produto, quantidade_definida, now, uid))
             logging.info(f"Cartão RFID atualizado: UID={uid}")
         else:
             # Inserir novo cartão
             cur.execute('''
-                INSERT INTO cartoes_rfid (uid, nome, id_colaborador, os_atual, operacao, data_cadastro)
-                VALUES (?, ?, ?, ?, ?, ?)
-            ''', (uid, nome, id_colaborador, os_atual, operacao, now))
+                INSERT INTO cartoes_rfid (uid, id_colaborador, os_atual, operacao, cliente, produto, quantidade_definida, data_cadastro)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            ''', (uid, id_colaborador, os_atual, operacao, cliente, produto, quantidade_definida, now))
             logging.info(f"Cartão RFID cadastrado: UID={uid}")
 
         con.commit()
@@ -917,7 +925,7 @@ def listar_cartoes_rfid():
         con.row_factory = sqlite3.Row
         cur = con.cursor()
         cur.execute('''
-            SELECT uid, nome, id_colaborador, os_atual, operacao, data_cadastro, ativo
+            SELECT uid, id_colaborador, os_atual, operacao, cliente, produto, quantidade_definida, data_cadastro, ativo
             FROM cartoes_rfid
             WHERE ativo = 1
             ORDER BY data_cadastro DESC
@@ -932,6 +940,19 @@ def remover_cartao_rfid(uid):
     """Remove um cartão RFID do sistema"""
     with get_db_connection() as con:
         cur = con.cursor()
+
+        # Verificar se o cartão existe
+        cur.execute("SELECT id, ativo FROM cartoes_rfid WHERE uid=?", (uid,))
+        cartao = cur.fetchone()
+
+        if not cartao:
+            return jsonify({'erro': f'Cartão UID {uid} não encontrado'}), 404
+
+        # Se já está inativo, informar
+        if cartao[1] == 0:
+            return jsonify({'msg': f'Cartão UID {uid} já está removido'})
+
+        # Desativar o cartão (soft delete)
         cur.execute("UPDATE cartoes_rfid SET ativo=0 WHERE uid=?", (uid,))
         con.commit()
 
@@ -1096,19 +1117,19 @@ def registrar_acesso():
     uid = dados.get('uid', '').strip()
     maquina = dados.get('maquina', '').strip()
 
-    # Buscar dados do colaborador pelo UID do cartão
+    # Buscar dados do colaborador pelo UID do cartão (apenas cartões ativos)
     colaborador_data = None
     with get_db_connection() as con:
         cur = con.cursor()
-        cur.execute("SELECT nome, id_colaborador, os_atual, operacao FROM cartoes_rfid WHERE uid=?", (uid,))
+        cur.execute("SELECT id_colaborador, os_atual, operacao, cliente, produto, quantidade_definida FROM cartoes_rfid WHERE uid=? AND ativo=1", (uid,))
         colaborador_data = cur.fetchone()
 
     if not colaborador_data:
-        logging.warning(f"Cartão UID {uid} não cadastrado no sistema")
-        return jsonify({'erro': f'Cartão não cadastrado. UID: {uid}'}), 404
+        logging.warning(f"Cartão UID {uid} não cadastrado ou removido do sistema")
+        return jsonify({'erro': f'Cartão não cadastrado ou removido. UID: {uid}'}), 404
 
-    nome, id_colaborador, os_atual, operacao = colaborador_data
-    colaborador = nome if nome else id_colaborador
+    id_colaborador, os_atual, operacao, cliente, produto, quantidade_definida = colaborador_data
+    colaborador = id_colaborador  # Usar apenas ID do colaborador
     os_numero = os_atual
     operacao_execucao_nova = operacao if operacao else 'RFID'
 

@@ -506,10 +506,12 @@
                             <thead>
                                 <tr>
                                     <th>UID</th>
-                                    <th>Nome</th>
-                                    <th>ID</th>
+                                    <th>ID Colaborador</th>
                                     <th>OS Atual</th>
                                     <th>Operação</th>
+                                    <th>Cliente</th>
+                                    <th>Produto</th>
+                                    <th>Qtd. Definida</th>
                                     <th>Data Cadastro</th>
                                     <th>Ações</th>
                                 </tr>
@@ -541,10 +543,6 @@
                             <small class="form-text text-muted">Clique em "Capturar UID" e digite o UID mostrado no ESP32</small>
                         </div>
                         <div class="mb-3">
-                            <label for="cartaoNome" class="form-label">Nome do Colaborador</label>
-                            <input type="text" class="form-control" id="cartaoNome" required>
-                        </div>
-                        <div class="mb-3">
                             <label for="cartaoId" class="form-label">ID do Colaborador</label>
                             <input type="text" class="form-control" id="cartaoId" required>
                         </div>
@@ -555,6 +553,18 @@
                         <div class="mb-3">
                             <label for="cartaoOperacao" class="form-label">Operação</label>
                             <input type="text" class="form-control" id="cartaoOperacao" placeholder="Ex: 10, 20, 30" required>
+                        </div>
+                        <div class="mb-3">
+                            <label for="cartaoCliente" class="form-label">Cliente</label>
+                            <input type="text" class="form-control" id="cartaoCliente">
+                        </div>
+                        <div class="mb-3">
+                            <label for="cartaoProduto" class="form-label">Produto</label>
+                            <input type="text" class="form-control" id="cartaoProduto">
+                        </div>
+                        <div class="mb-3">
+                            <label for="cartaoQuantidade" class="form-label">Quantidade Definida (PCP)</label>
+                            <input type="number" class="form-control" id="cartaoQuantidade" min="0" value="0">
                         </div>
                         <button type="button" class="btn btn-primary" onclick="cadastrarCartao()">Cadastrar Cartão</button>
                     </form>
@@ -1326,10 +1336,12 @@
                 cartoes.forEach(cartao => {
                     const row = tableBody.insertRow();
                     row.insertCell().textContent = cartao.uid;
-                    row.insertCell().textContent = cartao.nome || '-';
                     row.insertCell().textContent = cartao.id_colaborador || '-';
                     row.insertCell().textContent = cartao.os_atual || '-';
                     row.insertCell().textContent = cartao.operacao || '-';
+                    row.insertCell().textContent = cartao.cliente || '-';
+                    row.insertCell().textContent = cartao.produto || '-';
+                    row.insertCell().textContent = cartao.quantidade_definida || '0';
                     row.insertCell().textContent = cartao.data_cadastro ? new Date(cartao.data_cadastro).toLocaleString('pt-BR') : '-';
 
                     const acoesCell = row.insertCell();
@@ -1346,12 +1358,14 @@
 
         async function cadastrarCartao() {
             const uid = document.getElementById('cartaoUid').value;
-            const nome = document.getElementById('cartaoNome').value;
             const id_colaborador = document.getElementById('cartaoId').value;
             const os_atual = document.getElementById('cartaoOs').value;
             const operacao = document.getElementById('cartaoOperacao').value;
+            const cliente = document.getElementById('cartaoCliente').value;
+            const produto = document.getElementById('cartaoProduto').value;
+            const quantidade_definida = parseInt(document.getElementById('cartaoQuantidade').value) || 0;
 
-            if (!uid || !nome || !id_colaborador || !os_atual || !operacao) {
+            if (!uid || !id_colaborador || !os_atual || !operacao) {
                 alert('Preencha todos os campos obrigatórios');
                 return;
             }
@@ -1361,7 +1375,7 @@
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
-                        uid, nome, id_colaborador, os_atual, operacao
+                        uid, id_colaborador, os_atual, operacao, cliente, produto, quantidade_definida
                     })
                 });
 

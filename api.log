@@ -7129,3 +7129,15 @@ sqlite3.OperationalError: database is locked
 2025-10-16 07:14:42,930 - INFO - Índices criados/verificados com sucesso
 2025-10-16 07:14:43,060 - INFO - Servidor iniciado na porta 5000
 2025-10-16 07:14:43,065 - INFO - Serving on http://0.0.0.0:5000
+2025-10-16 08:43:00,763 - INFO - Banco de dados criado/verificado com sucesso
+2025-10-16 08:43:00,765 - INFO - Índices criados/verificados com sucesso
+2025-10-16 08:43:00,967 - INFO - Servidor iniciado na porta 5000
+2025-10-16 08:43:00,976 - INFO - Serving on http://0.0.0.0:5000
+2025-10-16 08:43:21,414 - WARNING - Cartão UID 633E9C38 não cadastrado ou removido do sistema
+2025-10-16 08:43:31,989 - WARNING - Cartão UID 633E9C38 não cadastrado ou removido do sistema
+2025-10-16 08:43:36,736 - WARNING - Cartão UID 633E9C38 não cadastrado ou removido do sistema
+2025-10-16 08:43:42,806 - WARNING - Cartão UID 633E9C38 não cadastrado ou removido do sistema
+2025-10-16 08:43:48,831 - INFO - UID capturado: 633E9C38
+2025-10-16 08:44:48,124 - WARNING - Cartão UID 633E9C38 não cadastrado ou removido do sistema
+2025-10-16 08:44:51,885 - INFO - UID capturado: 633E9C38
+2025-10-16 08:45:06,794 - INFO - UID capturado: 633E9C38
