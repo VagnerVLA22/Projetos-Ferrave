@@ -1,0 +1,1403 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=0.8">
+    <title>Controle de Ordens de Serviço</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        /* Garante que todas as bordas (verticais e horizontais) das células */
+/* e cabeçalhos da tabela no modal de histórico fiquem escuras. */
+#historicoModal .table-bordered th,
+#historicoModal .table-bordered td {
+    border-color: #666666 !important; /* Um cinza escuro para todas as bordas */
+    /* Você pode ajustar o valor hexadecimal para o tom que preferir, e.g., #444, #333 */
+}
+
+/* Opcional: Se a linha do topo e de baixo da tabela não estiver escura */
+/* (Isso afeta a borda externa da tabela, se não estiver coberta pelas células) */
+#historicoModal .table-bordered {
+    border-color: #666666 !important;
+}
+
+/* Garante que o fundo do cabeçalho seja distinto */
+#historicoModal .table-bordered thead th {
+    background-color: #e0e0e0; /* Um cinza claro para o fundo dos cabeçalhos */
+    color: #333; /* Cor do texto do cabeçalho */
+}
+
+/* Ajusta o fundo das linhas para garantir que a borda seja visível, */
+/* especialmente se você estiver usando table-striped */
+#historicoModal .table-striped tbody tr:nth-of-type(odd) {
+    background-color: rgba(0, 0, 0, 0.05); /* Um fundo sutil para linhas ímpares */
+}
+
+#historicoModal .table-striped tbody tr:nth-of-type(even) {
+    background-color: #ffffff; /* Fundo branco para linhas pares */
+}
+/* Estilo para a barra de rolagem horizontal flutuante no histórico */
+#historicoModal .table-responsive {
+    max-height: 400px; /* Define uma altura máxima para a área da tabela */
+    overflow-y: auto;  /* Adiciona uma barra de rolagem vertical se o conteúdo exceder a altura */
+    /* Opcional: Para manter as bordas visíveis */
+    border: 1px solid #ddd;
+    border-radius: 5px;
+    padding-bottom: 1px; /* Pequeno padding para garantir que a barra de rolagem horizontal seja totalmente visível */
+}
+
+/* Opcional: Se quiser que o cabeçalho da tabela (thead) fixe ao rolar verticalmente */
+#historicoModal .table thead th {
+    position: sticky;
+    top: 0;
+    background-color: #e0e0e0; /* Use a mesma cor de fundo que definiu para o thead */
+    z-index: 10; /* Garante que o cabeçalho fique acima do conteúdo ao rolar */
+    border-bottom: 1px solid #666666; /* Mantém a borda inferior do cabeçalho */
+}
+        body {
+            padding-top: 20px;
+            background-color: #0080ff; /* Tom de cinza claro */
+        }
+        .container {
+            background-color: #ffffff;
+            padding: 30px;
+            border-radius: 8px;
+            box-shadow: 0 0 10px rgba(0, 0, 0, 1);
+        }
+        .table-responsive {
+            margin-top: 20px;
+        }
+        th, td {
+            white-space: nowrap; /* Impede que o texto quebre para a próxima linha */
+        }
+        .form-label {
+            font-weight: bold;
+            color: #000000;
+        }
+        .form-control {
+            border: 1px solid #ced4da;
+        }
+        .btn-custom {
+            margin-right: 1px;
+        }
+        .footer {
+            margin-top: 30px;
+            padding: 10px;
+            text-align: center;
+            color: #000000;
+        }
+        .total-producao {
+            font-size: 1.2em;
+            font-weight: bold;
+            margin-top: 10px;
+            text-align: right;
+            padding-right: 10px;
+        }
+        .modal-content {
+            background-color: #f8f9fa;
+        }
+        /* Estilo para campos bloqueados */
+        .form-control.bg-light {
+            background-color: #e9ecef !important; /* Fundo mais cinza para campos readonly */
+        }
+        .os-status-fechada {
+            color: red;
+            font-weight: bold;
+        }
+        /* Novo estilo para o container do gráfico */
+        .chart-container {
+            width: 100%;
+            max-width: 600px; /* Limita a largura máxima do gráfico */
+            margin: 30px auto; /* Centraliza e adiciona margem */
+            padding: 20px;
+            background-color: #f8f9fa;
+            border-radius: 8px;
+            box-shadow: 0 0 8px rgba(0, 0, 0, 0.1);
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1 class="mb-4 text-center">Controle de Ordens de Serviço</h1>
+
+        <div class="d-flex justify-content-center mb-4">
+            <button type="button" class="btn btn-primary btn-lg me-3"
+             data-bs-toggle="modal" data-bs-target="#abrirOsModal">
+                Abrir OS
+            </button>
+            <button type="button" class="btn btn-warning btn-lg me-3"
+             data-bs-toggle="modal" data-bs-target="#fecharOsModal">
+                <h5>Fechar OS</h5>
+                <h5>Processo</h5>
+            </button>
+            <button type="button" class="btn btn-danger btn-lg me-3"
+             data-bs-toggle="modal" data-bs-target="#fecharOsGeralModal">
+                <h5>Finalizar OS</h5>
+            </button>
+
+            <button type="button" class="btn btn-info btn-lg me-3"
+             data-bs-toggle="modal" data-bs-target="#historicoModal">
+                <h5>Histórico</h5>
+            </button>
+            <button type="button" class="btn btn-secondary btn-lg me-3"
+             data-bs-toggle="modal" data-bs-target="#cartoesRfidModal">
+                <h5>Cartões RFID</h5>
+            </button>
+            </div>
+        
+        <hr>
+
+        <h2 class="mb-3 text-center">OS em Execução</h2>
+ 
+        <button type="button" class="btn btn-success mb-3"
+         onclick="exportarExcel('/exportar_excel')">
+            Exportar Todas as Execuções para Excel
+        </button>
+        <div class="table-responsive">
+            <table class="table table-striped table-hover table-bordered">
+                <thead>
+                    <tr>
+  
+                        <th>OS</th>
+                        <th>Colaborador</th>
+                        <th>Máquina</th>
+                        <th><h6>Nº</h6> Op.</th>
+                        <th>Cliente</th>
+                        <th>Produto</th>
+                        <th><h6>Qtd.</h6><h7>Definida</h7></th>
+                        <th><h6>Qtd.</h6> Prod.</th>
+                        <th><h6>Data</h6> Abertura</th>
+                        <th>Ações</th>
+                    </tr>
+                </thead>
+                <tbody id="ordensTableBody">
+                </tbody>
+        
+            </table>
+        </div>
+
+        <hr>
+
+        <h2 class="mb-3 text-center">OS Abertas</h2>
+        <div class="chart-container">
+            <canvas id="osAbertasChart"></canvas>
+        </div>
+
+        <hr>
+
+        <h2 class="mb-3 text-center">OS Encerradas</h2>
+        <div class="chart-container">
+       
+            <canvas id="osEncerradasChart"></canvas>
+        </div>
+
+    </div>
+
+    <div class="modal fade" id="abrirOsModal" tabindex="-1" aria-labelledby="abrirOsModalLabel" aria-hidden="true">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title" id="abrirOsModalLabel">Abrir Nova Execução de OS</h5>
+       
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <form id="formAbrirOs">
+                        <p class="text-muted">Abri/Criar OS</p>
+   
+                        <div class="mb-3">
+                            <label for="osNumero" class="form-label">Número da OS</label>
+                            <input type="text" class="form-control" id="osNumero" required onkeyup="verificarOsExistente()">
+             
+                            <small id="osStatusText" class="form-text text-muted"></small>
+                        </div>
+                        <div class="mb-3">
+                            <label for="colaborador" class="form-label">Colaborador</label>
+   
+                            <input type="text" class="form-control" id="colaborador" required>
+                        </div>
+                        <div class="mb-3">
+                      
+                            <label for="maquina" class="form-label">Máquina</label>
+                            <input type="text" class="form-control" id="maquina" required>
+                        </div>
+                        <div class="mb-3">
+           
+                            <label for="operacaoRealizadaNovaOs" class="form-label">Nº Operação</label>
+                            <input type="text" class="form-control" id="operacaoRealizadaNovaOs" placeholder="Ex: 10, 20, 30" required>
+                        </div>
+                    
+                        <div class="mb-3">
+                            <label for="cliente" class="form-label">Cliente </label>
+                            <input type="text" class="form-control" id="cliente">
+                        </div>
+        
+                        <div class="mb-3">
+                            <label for="produto" class="form-label">Produto </label>
+                            <input type="text" class="form-control" id="produto">
+                    
+                        </div>
+                        <div class="mb-3">
+                            <label for="quantidadeDefinida" class="form-label">Quantidade Definida (PCP) </label>
+                            <input type="number" class="form-control" id="quantidadeDefinida" name="quantidade_definida" value="0" min="0">
+  
+                        </div>
+                        <button type="button" class="btn btn-primary" onclick="abrirOs()">Abrir Execução de OS</button>
+                    </form>
+                </div>
+           
+            </div>
+        </div>
+    </div>
+
+    <div class="modal fade" id="fecharOsModal" tabindex="-1" aria-labelledby="fecharOsModalLabel" aria-hidden="true">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title" id="fecharOsModalLabel">Fechar Execução de Ordem de Serviço</h5>
+           
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <form id="formFecharOs">
+                        <p class="text-muted">Preencha a OS a ser fechada.</p>
+   
+                        <input type="hidden" id="fecharExecucaoId"> <div class="mb-3">
+                            <label for="fecharOsNumero" class="form-label">Número da OS</label>
+                            <input type="text" class="form-control" id="fecharOsNumero" required
+           
+                            onkeyup="buscarExecucaoParaFechamento()">
+                        </div>
+                        <div class="mb-3">
+                            <label for="fecharColaborador" 
+                            class="form-label">Colaborador</label>
+                            <input type="text" class="form-control" id="fecharColaborador" required
+                                onkeyup="buscarExecucaoParaFechamento()">
+                        </div>
+            
+                        <div class="mb-3">
+                            <label for="fecharMaquina" class="form-label">Máquina</label>
+                            <input type="text" class="form-control bg-light" id="fecharMaquina" required readonly>
+                        </div>
+                        <div class="mb-3">
+                            <label for="operacaoRealizadaFechamento" class="form-label">Nº Operação</label>
+             
+                            <input type="text" class="form-control bg-light" id="operacaoRealizadaFechamento" readonly>
+                        </div>
+                        <div class="mb-3">
+                            <label for="quantidadeAutomatica" class="form-label">Quantidade Automática (ESP32)</label>
+                            <input type="number" class="form-control bg-light" id="quantidadeAutomatica" value="0" readonly>
+                            <small id="ultimaAtualizacao" class="form-text text-muted"></small>
+                        </div>
+                        <div class="mb-3">
+                            <label for="quantidadeManual" class="form-label">Quantidade Manual Adicional</label>
+                            <input type="number" class="form-control" id="quantidadeManual" value="0" min="0">
+                        </div>
+                        <div class="mb-3">
+                            <label for="quantidadeTotal" class="form-label">Quantidade Total Produzida</label>
+                            <input type="number" class="form-control" id="quantidadeTotal" value="0" min="0" required readonly>
+                        </div>
+                        <div class="mb-3">
+                 
+                            <label for="pecasRetrabalho" class="form-label">Peças Retrabalho</label>
+                            <input type="number" class="form-control" id="pecasRetrabalho" value="0" min="0">
+                        </div>
+                        <div class="mb-3">
+    
+                            <label for="pecasMortas" class="form-label">Peças Mortas</label>
+                            <input type="number" class="form-control" id="pecasMortas" value="0" min="0">
+                        </div>
+                
+                        <div class="mb-3">
+                            <label for="justificativaObservacao" class="form-label">Observação</label>
+                            <textarea class="form-control" id="justificativaObservacao" rows="3" placeholder="Ex: Quebra da máquina X, Reunião da equipe, etc."></textarea>
+                     
+                        </div>
+                        <button type="button" class="btn btn-warning" id="btnFecharOs" onclick="fecharOs()" disabled>Fechar Execução de OS</button>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    
+    <div class="modal fade" id="fecharOsGeralModal" tabindex="-1" aria-labelledby="fecharOsGeralModalLabel" aria-hidden="true">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title" id="fecharOsGeralModalLabel">Fechamento Geral da OS</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      
+                </div>
+                <div class="modal-body">
+                    <p class="text-muted">Atenção: O fechamento geral da OS só é possível se **todas as execuções dela estiverem fechadas**.</p>
+                    <div class="mb-3">
+                
+                        <label for="fecharOsGeralNumero" class="form-label">Número da OS para Fechamento Geral</label>
+                        <input type="text" class="form-control" id="fecharOsGeralNumero" required>
+                    </div>
+                    <button type="button" class="btn btn-danger" onclick="fecharOsGeral()">Confirmar Fechamento Geral</button>
+           
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal fade" id="historicoModal" tabindex="-1" aria-labelledby="historicoModalLabel" aria-hidden="true">
+        <div class="modal-dialog modal-xl">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 
+                    class="modal-title" id="historicoModalLabel">Consultar Histórico de Execuções de OS</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <form id="formHistorico" class="mb-4">
+               
+                        <div class="row g-3">
+                            <div class="col-md-3">
+                                <label for="buscarOsNumero" class="form-label">Número da OS:</label>
+
+                                <input type="text" class="form-control" id="buscarOsNumero">
+                            </div>
+                            <div class="col-md-3">
+
+                                <label for="buscarColaborador" class="form-label">Colaborador:</label>
+                                <input type="text" class="form-control" id="buscarColaborador">
+                            </div>
+                            <div class="col-md-3">
+
+                                <label for="buscarProduto" class="form-label">Produto:</label>
+                                <input type="text" class="form-control" id="buscarProduto">
+                            </div>
+                            <div class="col-md-3">
+                                <label for="buscarData" class="form-label">Data (Abertura):</label>
+                                <input type="date" class="form-control" id="buscarData">
+                            </div>
+
+                        </div>
+                        <div class="d-flex justify-content-end mt-3">
+                            <button type="button" class="btn btn-primary me-2" onclick="buscarHistorico()">Buscar</button>
+                         
+                            <button type="button" class="btn btn-secondary" onclick="limparBuscaHistorico()">Limpar</button>
+                        </div>
+                    </form>
+                    
+                    <button type="button" class="btn btn-success mb-3" id="exportarHistoricoBtn" onclick="exportarHistoricoParaExcel()">
+   
+                        Exportar Histórico Filtrado para Excel
+                    </button>
+
+                    <div class="table-responsive">
+                        <table class="table table-striped table-hover table-bordered">
+      
+                            <thead>
+                                <tr>
+                                    <th>OS</th>
+                                    <th>Colab</th>
+                                    <th>Máquina</th>
+                                    <th>Cliente</th>
+                                    <th>Produto</th>
+                                    <th><h6>Nº</h6>Op</th>
+                                    <th><h6>Qtd.</h6>Definida</th>
+                                    <th><h6>Qtd.</h6>Produz</th>
+                                    <th>Retrab</th>
+                                    <th><h6>Pçs</h6>Mortas</th>
+                                    <th><h6>Média</h6>Hora</th>
+                                    <th><h6>Data</h6>Abert</th>
+                                    <th><h6>Data</h6>fech.</th>
+                                    <th>Ações</th>
+                                    <th>Obs:</th>
+                                </tr>
+                            </thead>
+                            <tbody id="historicoTableBody">
+                            </tbody>
+                        </table>
+    
+                    </div>
+                    
+                    <div class="total-producao">
+                        Total de Produção Líquida Filtrada: <span id="totalQuantidadeLiquida">0</span>
+             
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal fade" id="editarOsModal" tabindex="-1" aria-labelledby="editarOsModalLabel" aria-hidden="true">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header">
+
+                    <h5 class="modal-title" id="editarOsModalLabel">Editar Execução de Ordem de Serviço</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+
+                    <form id="formEditarOs">
+                        <input type="hidden" id="editExecucaoId">
+                        <div class="mb-3">
+                            <label for="editOsNumero" class="form-label">Número da OS</label>
+
+                            <input type="text" class="form-control" id="editOsNumero" readonly>
+                        </div>
+                        <div class="mb-3">
+                            <label for="editColaborador" class="form-label">Colaborador</label>
+
+                            <input type="text" class="form-control" id="editColaborador" required>
+                        </div>
+                        <div class="mb-3">
+
+                            <label for="editMaquina" class="form-label">Máquina</label>
+                            <input type="text" class="form-control"
+                            id="editMaquina" required>
+                        </div>
+                        <div class="mb-3">
+
+                            <label for="editCliente" class="form-label">Cliente </label>
+                            <input type="text" class="form-control" id="editCliente">
+                        </div>
+                        <div
+                        class="mb-3">
+                            <label for="editProduto" class="form-label">Produto</label>
+                            <input type="text" class="form-control" id="editProduto">
+                        </div>
+
+                        <div class="mb-3">
+                            <label for="editQuantidadeDefinida" class="form-label">Quantidade Definida (PCP)</label>
+                            <input type="number" class="form-control" id="editQuantidadeDefinida" name="quantidade_definida" min="0">
+                        </div>
+
+                        <hr>
+                        <div class="mb-3">
+                            <label for="editOperacaoRealizada" class="form-label">Nº Operação</label>
+
+                            <input type="text" class="form-control" id="editOperacaoRealizada">
+                        </div>
+                        <div class="mb-3">
+                            <label for="editJustificativaObservacao" class="form-label">Observação</label>
+
+                            <textarea class="form-control" id="editJustificativaObservacao" rows="3"></textarea>
+                        </div>
+                        <button type="button" class="btn btn-primary" onclick="salvarEdicaoOs()">Salvar Alterações</button>
+                    </form>
+
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal fade" id="cartoesRfidModal" tabindex="-1" aria-labelledby="cartoesRfidModalLabel" aria-hidden="true">
+        <div class="modal-dialog modal-xl">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title" id="cartoesRfidModalLabel">Gerenciar Cartões RFID</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="d-flex justify-content-between mb-3">
+                        <h5>Cartões Cadastrados</h5>
+                        <button type="button" class="btn btn-success" onclick="abrirModalCadastroCartao()">Cadastrar Novo Cartão</button>
+                    </div>
+
+                    <div class="table-responsive">
+                        <table class="table table-striped table-hover table-bordered">
+                            <thead>
+                                <tr>
+                                    <th>UID</th>
+                                    <th>Nome</th>
+                                    <th>ID</th>
+                                    <th>OS Atual</th>
+                                    <th>Operação</th>
+                                    <th>Data Cadastro</th>
+                                    <th>Ações</th>
+                                </tr>
+                            </thead>
+                            <tbody id="cartoesTableBody">
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal fade" id="cadastrarCartaoModal" tabindex="-1" aria-labelledby="cadastrarCartaoModalLabel" aria-hidden="true">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title" id="cadastrarCartaoModalLabel">Cadastrar Cartão RFID</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <form id="formCadastrarCartao">
+                        <div class="mb-3">
+                            <label for="cartaoUid" class="form-label">UID do Cartão</label>
+                            <div class="input-group">
+                                <input type="text" class="form-control" id="cartaoUid" required readonly>
+                                <button type="button" class="btn btn-outline-secondary" onclick="capturarUidCartao()">Capturar UID</button>
+                            </div>
+                            <small class="form-text text-muted">Clique em "Capturar UID" e digite o UID mostrado no ESP32</small>
+                        </div>
+                        <div class="mb-3">
+                            <label for="cartaoNome" class="form-label">Nome do Colaborador</label>
+                            <input type="text" class="form-control" id="cartaoNome" required>
+                        </div>
+                        <div class="mb-3">
+                            <label for="cartaoId" class="form-label">ID do Colaborador</label>
+                            <input type="text" class="form-control" id="cartaoId" required>
+                        </div>
+                        <div class="mb-3">
+                            <label for="cartaoOs" class="form-label">OS Atual</label>
+                            <input type="text" class="form-control" id="cartaoOs" required>
+                        </div>
+                        <div class="mb-3">
+                            <label for="cartaoOperacao" class="form-label">Operação</label>
+                            <input type="text" class="form-control" id="cartaoOperacao" placeholder="Ex: 10, 20, 30" required>
+                        </div>
+                        <button type="button" class="btn btn-primary" onclick="cadastrarCartao()">Cadastrar Cartão</button>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="footer">
+        <p>&copy;
+2025 Controle de Ordens de Serviço</p>
+    </div>
+
+    <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+
+    <script>
+        function formatarDataFrontend(dataString) {
+    if (!dataString) return 'Aberta';
+    
+    // Para formato "2025-07-19 18:07:28"
+    if (dataString.match(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/)) {
+        const [data, hora] = dataString.split(' ');
+        const [ano, mes, dia] = data.split('-');
+        return `${dia}/${mes} ${hora.substring(0, 5)}`; // Retorna "19/07 18:07"
+    }
+    
+    return dataString; // Fallback se não reconhecer o formato
+}
+        // Variável para armazenar o ID da execução para fechamento
+        let currentExecucaoIdToClose = null;
+        let osAbertasChartInstance = null; // Variável para armazenar a instância do Chart de OS Abertas
+        let osEncerradasChartInstance = null; // Variável para armazenar a instância do Chart de OS Encerradas
+
+        // Define a paleta de cores para os gráficos
+        const chartColors = [
+            'rgba(255, 99, 132, 0.6)', // Vermelho
+            'rgba(54, 162, 235, 0.6)', // Azul
+            'rgba(255, 206, 86, 0.6)', // Amarelo
+            'rgba(75, 192, 192, 0.6)', // Verde
+            'rgba(153, 102, 255, 0.6)', // Roxo
+            'rgba(255, 159, 64, 0.6)', // Laranja
+            'rgba(199, 199, 199, 0.6)', // Cinza
+            'rgba(83, 102, 255, 0.6)', // Índigo
+            'rgba(255, 99, 255, 0.6)', // Rosa
+          
+            'rgba(99, 255, 99, 0.6)'  // Verde Claro
+        ];
+        const chartBorderColors = chartColors.map(color => color.replace('0.6', '1'));
+
+        // Executa quando o DOM estiver completamente carregado
+        document.addEventListener('DOMContentLoaded', () => {
+            carregarOrdens();
+            buscarHistorico(); // Carrega o histórico
+            carregarGraficos(); // Carrega os novos gráficos específicos
+        });
+        // Chama carregarOrdens a cada 1 segundo para atualizar a tabela de OS abertas
+         setInterval(carregarOrdens, 1000);
+        // 2000 milissegundos = 2 segundo
+
+        // --- Função para verificar existência da OS e preencher/bloquear campos ---
+        async function verificarOsExistente() {
+            const os_numero_input = document.getElementById('osNumero');
+            const os_numero = os_numero_input.value.trim();
+            const clienteField = document.getElementById('cliente');
+            const produtoField = document.getElementById('produto');
+            const quantidadeDefinidaField = document.getElementById('quantidadeDefinida');
+            const osStatusText = document.getElementById('osStatusText');
+            // Função auxiliar para definir o estado dos campos
+            const setFieldsState = (readOnly, clearValue = false, statusText = '', isError = false) => {
+                const fields = [clienteField, produtoField, quantidadeDefinidaField];
+                fields.forEach(field => {
+                    field.readOnly = readOnly;
+                    if (readOnly) {
+                        field.classList.add('bg-light');
+                    } else {
+        
+                        field.classList.remove('bg-light');
+                    }
+                    if (clearValue) {
+                        if (field.id === 'quantidadeDefinida') {
+              
+                            field.value = '0';
+                        } else {
+                            field.value = '';
+                        }
+    
+                    }
+                });
+                osStatusText.textContent = statusText;
+                if (isError) {
+                    osStatusText.classList.add('os-status-fechada');
+                } else {
+                    osStatusText.classList.remove('os-status-fechada');
+                }
+            };
+            if (os_numero.length === 0) {
+                setFieldsState(false, true, '');
+                return;
+            }
+
+            try {
+                const response = await fetch(`/verificar_os/${encodeURIComponent(os_numero)}`);
+                const result = await response.json();
+
+                if (result.existe) {
+                    clienteField.value = result.cliente ||
+                    '';
+                    produtoField.value = result.produto || '';
+                    quantidadeDefinidaField.value = result.quantidade_definida;
+                    
+                    setFieldsState(true, false, `Status da OS: ${result.status}`, result.status === 'Fechada');
+                } else {
+                    setFieldsState(false, true, 'Nova OS');
+                }
+            } catch (error) {
+                console.error('Erro ao verificar OS:', error);
+                setFieldsState(false, true, 'Erro ao verificar OS. Tente novamente.', true);
+            }
+        }
+
+        // --- Função para Abrir uma Nova Execução de OS ---
+        async function abrirOs() {
+            const os_numero = document.getElementById('osNumero').value.trim();
+            const colaborador = document.getElementById('colaborador').value.trim();
+            const maquina = document.getElementById('maquina').value.trim();
+            const operacao_realizada_nova_os = document.getElementById('operacaoRealizadaNovaOs').value.trim();
+            
+            const cliente = document.getElementById('cliente').value.trim();
+            const produto = document.getElementById('produto').value.trim();
+            const quantidade_definida = document.getElementById('quantidadeDefinida').value;
+
+            if (!os_numero || !colaborador || !maquina || !operacao_realizada_nova_os) {
+                alert('Os campos "Número da OS", "Colaborador", "Máquina" e "Operação Realizada (Nesta Execução)" são obrigatórios para abrir uma execução.');
+                return;
+            }
+            
+            const response = await fetch('/abrir_os', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json'
+               
+                },
+                body: JSON.stringify({
+                    os_numero,
+                    colaborador,
+                    maquina,
+                    operacao_execucao_nova: operacao_realizada_nova_os,
+ 
+                    cliente,
+                    produto,
+                    quantidade_definida
+                })
+            });
+            const result = await response.json();
+            if (response.ok) {
+                alert(result.msg);
+                $('#abrirOsModal').modal('hide');
+                document.getElementById('osNumero').value = '';
+                document.getElementById('colaborador').value = '';
+                document.getElementById('maquina').value = '';
+                document.getElementById('operacaoRealizadaNovaOs').value = '';
+                verificarOsExistente();
+
+                carregarOrdens();
+                buscarHistorico();
+                carregarGraficos(); // Atualiza os gráficos
+            } else {
+                alert('Erro: ' + result.erro);
+            }
+        }
+
+        // --- NOVA FUNÇÃO para buscar e preencher a Operação ao fechar OS ---
+        async function buscarExecucaoParaFechamento() {
+            const os_numero = document.getElementById('fecharOsNumero').value.trim();
+            const colaborador = document.getElementById('fecharColaborador').value.trim();
+            const maquinaField = document.getElementById('fecharMaquina'); // Renomeado para evitar conflito
+            const operacaoField = document.getElementById('operacaoRealizadaFechamento');
+            const fecharExecucaoIdField = document.getElementById('fecharExecucaoId');
+            const btnFecharOs = document.getElementById('btnFecharOs');
+
+            // Limpa os campos e desabilita o botão por padrão
+            operacaoField.value = '';
+            maquinaField.value = ''; // Limpa o campo da máquina também
+            fecharExecucaoIdField.value = '';
+            btnFecharOs.disabled = true;
+
+            if (!os_numero || !colaborador) { // Máquina removida daqui
+                console.log('OS número ou Colaborador estão vazios. Não buscando execução.');
+                return; // Não busca se os campos chave não estão preenchidos
+            }
+
+            console.log(`Tentando buscar execução para OS: "${os_numero}", Colaborador: "${colaborador}"`);
+
+            try {
+                const response = await fetch('/buscar_execucao_aberta', {
+                    method: 'POST',
+                    headers: {
+   
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({
+                        os_numero,
+             
+                        colaborador
+                        // maquina removida daqui
+                    })
+                });
+                const result = await response.json();
+                console.log('Resposta do backend para buscar_execucao_aberta:', result); // Log the full result
+
+                if (response.ok && result.encontrado) {
+                    operacaoField.value = result.operacao_da_execucao;
+                    maquinaField.value = result.maquina_encontrada; // Adicionado: Preenche a máquina
+                    fecharExecucaoIdField.value = result.execucao_id;
+                    currentExecucaoIdToClose = result.execucao_id; // Armazena o ID globalmente
+                    document.getElementById('quantidadeAutomatica').value = result.quantidade_automatica || 0;
+                    document.getElementById('ultimaAtualizacao').textContent = `Última atualização: ${result.ultima_atualizacao_contagem}`;
+                    // Controlar visibilidade e estado dos campos baseado na disponibilidade do ESP32
+                    // Método: considera disponível se a última atualização foi há menos de 10 minutos
+                    let espDisponivel = false;
+                    const ultima = result.ultima_atualizacao_contagem;
+                    if (ultima && ultima !== 'Nunca') {
+                        const agora = new Date();
+                        const ultimaDate = new Date(ultima);
+                        const diffMin = (agora - ultimaDate) / (1000 * 60);
+                        if (diffMin < 10) {
+                            espDisponivel = true;
+                        }
+                    }
+                    const autoDiv = document.querySelector('label[for="quantidadeAutomatica"]').parentElement;
+                    const manualDiv = document.querySelector('label[for="quantidadeManual"]').parentElement;
+                    if (espDisponivel) {
+                        // ESP32 disponível: mostrar automático, ocultar manual
+                        autoDiv.classList.remove('d-none');
+                        manualDiv.classList.add('d-none');
+                        document.getElementById('quantidadeManual').readOnly = true;
+                        document.getElementById('quantidadeManual').value = 0; // Zerar para evitar divergências
+                    } else {
+                        // ESP32 não disponível: ocultar automático, mostrar manual
+                        autoDiv.classList.add('d-none');
+                        manualDiv.classList.remove('d-none');
+                        document.getElementById('quantidadeManual').readOnly = false;
+                    }
+                    calcularQuantidadeTotal();
+                    btnFecharOs.disabled = false;
+                    console.log('Execução encontrada e campos preenchidos.');
+                    // Habilita o botão de fechar
+                } else {
+                    // alert('Execução não encontrada: ' + result.erro);
+                    // Pode ser irritante, talvez só logar
+                    console.log('Execução aberta não encontrada para esta OS e Colaborador ou erro no backend:', result.erro);
+                    maquinaField.value = 'Não encontrada';
+                    operacaoField.value = 'Não encontrada';
+                }
+            } catch (error) {
+                console.error('Erro na requisição ao buscar execução para fechamento:', error);
+                alert('Erro ao buscar execução: ' + error.message);
+                maquinaField.value = 'Erro';
+                operacaoField.value = 'Erro';
+            }
+        }
+
+        // --- Função para calcular quantidade total ---
+        function calcularQuantidadeTotal() {
+            const automatica = parseInt(document.getElementById('quantidadeAutomatica').value) || 0;
+            const manual = parseInt(document.getElementById('quantidadeManual').value) || 0;
+            const total = automatica + manual;
+            document.getElementById('quantidadeTotal').value = total;
+        }
+
+        // Adicionar event listener para recalcular total quando manual mudar
+        document.getElementById('quantidadeManual').addEventListener('input', calcularQuantidadeTotal);
+
+        // --- Função para Fechar uma Execução de OS ---
+        async function fecharOs() {
+            const execucao_id = document.getElementById('fecharExecucaoId').value;
+            // Pega o ID do campo oculto
+            const quantidade_total = parseInt(document.getElementById('quantidadeTotal').value);
+            const pecas_retrabalho = parseInt(document.getElementById('pecasRetrabalho').value);
+            const pecas_mortas = parseInt(document.getElementById('pecasMortas').value);
+
+            const justificativa_observacao = document.getElementById('justificativaObservacao').value.trim();
+            if (!execucao_id) {
+                alert('Nenhuma execução válida selecionada para fechamento. Por favor, preencha OS, Colaborador e Máquina corretamente.');
+                return;
+            }
+            if (isNaN(quantidade_total) || quantidade_total < 0) {
+                alert('Por favor, insira uma quantidade total válida.');
+                return;
+            }
+            const response = await fetch('/fechar_os', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify({
+                    execucao_id: execucao_id, // Agora passamos o ID
+                    quantidade: quantidade_total,
+                    pecas_retrabalho: pecas_retrabalho,
+                    pecas_mortas: pecas_mortas,
+                    justificativa_observacao: justificativa_observacao
+                })
+            });
+            const result = await response.json();
+            if (response.ok) {
+                alert(result.msg);
+                $('#fecharOsModal').modal('hide');
+                // Limpar formulário de fechamento e desabilitar botão
+                document.getElementById('fecharOsNumero').value = '';
+                document.getElementById('fecharColaborador').value = '';
+                document.getElementById('fecharMaquina').value = '';
+                document.getElementById('operacaoRealizadaFechamento').value = ''
+                document.getElementById('quantidadeAutomatica').value = '0';
+                document.getElementById('quantidadeManual').value = '0';
+                document.getElementById('quantidadeTotal').value = '0';
+                document.getElementById('ultimaAtualizacao').textContent = '';
+                document.getElementById('pecasRetrabalho').value = '0';
+                document.getElementById('pecasMortas').value = '0';
+                document.getElementById('justificativaObservacao').value = '';
+                document.getElementById('fecharExecucaoId').value = '';
+                document.getElementById('btnFecharOs').disabled = true;
+                
+                currentExecucaoIdToClose = null;
+                // Resetar visibilidade dos campos para o estado inicial
+                document.querySelector('label[for="quantidadeAutomatica"]').parentElement.classList.remove('d-none');
+                document.querySelector('label[for="quantidadeManual"]').parentElement.classList.remove('d-none');
+                document.getElementById('quantidadeManual').readOnly = false;
+                carregarOrdens();
+                buscarHistorico();
+                carregarGraficos(); // Atualiza os gráficos
+            } else {
+                alert('Erro: ' + result.erro);
+            }
+        }
+
+        // --- Função para Fechamento Geral da OS ---
+        async function fecharOsGeral() {
+            const os_numero = document.getElementById('fecharOsGeralNumero').value.trim();
+            if (!os_numero) {
+                alert('Por favor, insira o número da OS para fechamento geral.');
+                return;
+            }
+            if (!confirm(`Tem certeza que deseja fechar GERALMENTE a OS ${os_numero}? Todas as execuções desta OS devem estar fechadas para que o fechamento geral seja processado.`)) {
+                return;
+            }
+
+            console.log(`Tentando fechar OS geral: ${os_numero}`);
+
+            try {
+                const response = await fetch(`/fechar_os_geral/${encodeURIComponent(os_numero)}`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    }
+                });
+
+                console.log(`Resposta do servidor:`, response);
+                console.log(`Status da resposta:`, response.status);
+
+                const result = await response.json();
+                console.log(`Resultado JSON:`, result);
+
+                if (response.ok) {
+                    alert(result.msg);
+                    $('#fecharOsGeralModal').modal('hide');
+                    document.getElementById('fecharOsGeralNumero').value = '';
+                    carregarOrdens();
+                    buscarHistorico();
+                    carregarGraficos(); // Atualiza os gráficos
+                } else {
+                    console.error('Erro na resposta:', result);
+                    alert('Erro ao fechar OS geral: ' + (result.erro || 'Erro desconhecido'));
+                }
+            } catch (error) {
+                console.error('Erro na requisição:', error);
+                alert('Erro de conexão ao fechar OS geral: ' + error.message);
+            }
+        }
+
+        // --- Funções de Carregamento e Edição de Ordens ---
+        async function carregarOrdens() {
+            const response = await fetch('/ordens');
+            const execucoesAbertas = await response.json();
+            const ordensTableBody = document.getElementById('ordensTableBody');
+            ordensTableBody.innerHTML = '';
+            execucoesAbertas.forEach(exec => {
+                const row = ordensTableBody.insertRow();
+                // LINHA DE INSERÇÃO DO ID EXECUÇÃO REMOVIDA AQUI
+                row.insertCell().textContent = exec.os_numero;
+                row.insertCell().textContent = exec.colaborador;
+                row.insertCell().textContent = exec.maquina;
+                row.insertCell().textContent = exec.operacao_da_execucao;
+                row.insertCell().textContent = exec.cliente;
+                row.insertCell().textContent = exec.produto;
+                row.insertCell().textContent = exec.quantidade_definida;
+                // row.insertCell().textContent = exec.quantidade;
+                 row.insertCell().textContent = exec.quantidade_automatica || 0;
+                 row.insertCell().textContent = formatarDataFrontend(exec.data_abertura);
+                const acoesCell = row.insertCell();
+                const editButton = document.createElement('button');
+                editButton.className = 'btn btn-sm btn-primary btn-custom';
+                editButton.textContent = 'Editar';
+                editButton.onclick = () => editarOsModal(exec.id);
+                acoesCell.appendChild(editButton);
+            });
+        }
+
+        async function editarOsModal(execucao_id) {
+            const response = await fetch(`/os/${execucao_id}`);
+            const execucao = await response.json();
+            if (response.ok) {
+                document.getElementById('editExecucaoId').value = execucao.id;
+                document.getElementById('editOsNumero').value = execucao.os_numero;
+                document.getElementById('editColaborador').value = execucao.colaborador;
+                document.getElementById('editMaquina').value = execucao.maquina;
+                document.getElementById('editCliente').value = execucao.cliente;
+                
+                document.getElementById('editProduto').value = execucao.produto;
+                document.getElementById('editQuantidadeDefinida').value = execucao.quantidade_definida;
+                document.getElementById('editOperacaoRealizada').value = execucao.operacao_da_execucao;
+                document.getElementById('editJustificativaObservacao').value = execucao.observacao_execucao;
+                $('#editarOsModal').modal('show');
+            } else {
+                alert('Erro ao carregar execução para edição: ' + execucao.erro);
+            }
+        }
+
+        async function salvarEdicaoOs() {
+            const execucao_id = document.getElementById('editExecucaoId').value;
+            // Campos da execução
+            const colaborador = document.getElementById('editColaborador').value.trim();
+            
+            const maquina = document.getElementById('editMaquina').value.trim();
+            const operacao_realizada = document.getElementById('editOperacaoRealizada').value.trim();
+            const justificativa_observacao = document.getElementById('editJustificativaObservacao').value.trim();
+            // Campos da OS principal (serão atualizados se preenchidos)
+            const cliente = document.getElementById('editCliente').value.trim();
+            const produto = document.getElementById('editProduto').value.trim();
+            
+            const quantidade_definida = document.getElementById('editQuantidadeDefinida').value;
+            const response = await fetch(`/editar_os/${execucao_id}`, {
+                method: 'PUT',
+                headers: {
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify({
+                    colaborador: colaborador || null,
+                    maquina: maquina || null,
+                    operacao_da_execucao: operacao_realizada || null,
+                    observacao_execucao: justificativa_observacao || null,
+                    cliente: cliente || null,
+                    produto: produto || null,
+                    quantidade_definida: quantidade_definida || null
+                })
+            });
+            const result = await response.json();
+            if (response.ok) {
+                alert(result.msg);
+                $('#editarOsModal').modal('hide');
+                carregarOrdens();
+                buscarHistorico();
+                carregarGraficos(); // Atualiza os gráficos
+            } else {
+                alert('Erro ao salvar edição: ' + result.erro);
+            }
+        }
+
+        // --- Funções de Histórico ---
+        async function buscarHistorico() {
+            const os = document.getElementById('buscarOsNumero').value.trim();
+            const colaborador = document.getElementById('buscarColaborador').value.trim();
+            const produto = document.getElementById('buscarProduto').value.trim();
+            const data = document.getElementById('buscarData').value.trim();
+            const url = `/historico?os=${encodeURIComponent(os)}&colaborador=${encodeURIComponent(colaborador)}&produto=${encodeURIComponent(produto)}&data=${encodeURIComponent(data)}`;
+
+            try {
+                const response = await fetch(url);
+                if (!response.ok) {
+                    throw new Error(`HTTP error! status: ${response.status}`);
+                }
+                const data = await response.json();
+
+                const historicoTableBody = document.getElementById('historicoTableBody');
+                historicoTableBody.innerHTML = '';
+
+                let totalQuantidadeLiquidaCalculada = 0;
+
+                // Populate table
+                data.data.forEach(exec => {
+                    totalQuantidadeLiquidaCalculada += exec.quantidade - exec.pecas_mortas;
+
+                    const row = historicoTableBody.insertRow();
+                    row.insertCell().textContent = exec.os_numero;
+                    row.insertCell().textContent = exec.colaborador;
+                    row.insertCell().textContent = exec.maquina;
+                    row.insertCell().textContent = exec.cliente;
+                    row.insertCell().textContent = exec.produto;
+                    row.insertCell().textContent = exec.operacao_da_execucao;
+                    row.insertCell().textContent = exec.quantidade_definida || '-';
+                    row.insertCell().textContent = exec.quantidade;
+                    row.insertCell().textContent = exec.pecas_retrabalho;
+                    row.insertCell().textContent = exec.pecas_mortas;
+                    row.insertCell().textContent = exec.media_hora ? parseInt(exec.media_hora) : '-';
+                    row.insertCell().textContent = formatarDataFrontend(exec.data_abertura);
+                    row.insertCell().textContent = formatarDataFrontend(exec.data_fechamento);
+                    const acoesCell = row.insertCell();
+                    const editButton = document.createElement('button');
+                    editButton.className = 'btn btn-sm btn-primary btn-custom';
+                    editButton.textContent = 'Editar';
+                    editButton.onclick = () => editarOsModal(exec.execucao_id);
+                    acoesCell.appendChild(editButton);
+                    row.insertCell().textContent = exec.observacao_execucao || '-';
+                    
+                    // Apply style for closed OSs in the history table
+                    if (exec.data_fechamento) {
+                        row.classList.add('os-status-fechada');
+                    }
+                });
+
+                // Update total quantity display
+                document.getElementById('totalQuantidadeLiquida').textContent = (data.total_quantidade_liquida !== undefined && data.total_quantidade_liquida !== null) ? data.total_quantidade_liquida.toLocaleString('pt-BR') : totalQuantidadeLiquidaCalculada.toLocaleString('pt-BR');
+
+            } catch (error) {
+                console.error('Erro ao buscar histórico:', error);
+                alert('Erro ao carregar histórico: ' + error.message);
+            }
+        }
+
+        // --- Funções dos Novos Gráficos ---
+        async function carregarGraficos() {
+            await carregarGraficoOsAbertas();
+            await carregarGraficoOsEncerradas();
+        }
+
+        async function carregarGraficoOsAbertas() {
+            try {
+                const response = await fetch('/dados_grafico_os_abertas');
+                if (!response.ok) {
+                    throw new Error(`HTTP error! status: ${response.status}`);
+                }
+                const osAbertas = await response.json();
+
+                const labels = osAbertas.map(os => os.os_numero);
+                const data = osAbertas.map(os => os.total_produzido || 0);
+                const backgroundColors = labels.map((_, i) => chartColors[i % chartColors.length]);
+                const borderColors = labels.map((_, i) => chartBorderColors[i % chartBorderColors.length]);
+
+                renderizarGraficoOsAbertas(labels, data, backgroundColors, borderColors);
+            } catch (error) {
+                console.error('Erro ao carregar gráfico de OS abertas:', error);
+            }
+        }
+
+        async function carregarGraficoOsEncerradas() {
+            try {
+                const response = await fetch('/dados_grafico_os_encerradas');
+                if (!response.ok) {
+                    throw new Error(`HTTP error! status: ${response.status}`);
+                }
+                const osEncerradas = await response.json();
+
+                const labels = osEncerradas.map(os => os.os_numero);
+                const data = osEncerradas.map(os => os.quantidade_final_liquida || 0);
+                const backgroundColors = labels.map((_, i) => chartColors[i % chartColors.length]);
+                const borderColors = labels.map((_, i) => chartBorderColors[i % chartBorderColors.length]);
+
+                renderizarGraficoOsEncerradas(labels, data, backgroundColors, borderColors);
+            } catch (error) {
+                console.error('Erro ao carregar gráfico de OS encerradas:', error);
+            }
+        }
+
+        function renderizarGraficoOsAbertas(labels, data, backgroundColors, borderColors) {
+            const ctx = document.getElementById('osAbertasChart').getContext('2d');
+
+            if (osAbertasChartInstance) {
+                osAbertasChartInstance.destroy();
+            }
+
+            osAbertasChartInstance = new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: labels,
+                    datasets: [{
+                        label: 'OS Aberta',
+                        data: data,
+                        backgroundColor: backgroundColors,
+                        borderColor: borderColors,
+                        borderWidth: 1
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    scales: {
+                        y: {
+                            beginAtZero: true,
+                            title: {
+                                display: true,
+                                text: 'Quantidade Produzida'
+                            }
+                        },
+                        x: {
+                            title: {
+                                display: true,
+                                text: 'Número da OS'
+                            }
+                        }
+                    },
+                    plugins: {
+                        legend: {
+                            display: false
+                        },
+                        tooltip: {
+                            callbacks: {
+                                label: function(context) {
+                                    let label = context.dataset.label || '';
+                                    if (label) {
+                                        label += ': ';
+                                    }
+                                    if (context.parsed.y !== null) {
+                                        label += context.parsed.y.toLocaleString('pt-BR');
+                                    }
+                                    return label;
+                                }
+                            }
+                        }
+                    }
+                }
+            });
+        }
+
+        function renderizarGraficoOsEncerradas(labels, data, backgroundColors, borderColors) {
+            const ctx = document.getElementById('osEncerradasChart').getContext('2d');
+
+            if (osEncerradasChartInstance) {
+                osEncerradasChartInstance.destroy();
+            }
+
+            osEncerradasChartInstance = new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: labels,
+                    datasets: [{
+                        label: 'OS Encerrada',
+                        data: data,
+                        backgroundColor: backgroundColors,
+                        borderColor: borderColors,
+                        borderWidth: 1
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    scales: {
+                        y: {
+                            beginAtZero: true,
+                            title: {
+                                display: true,
+                                text: 'Quantidade Líquida Final'
+                            }
+                        },
+                        x: {
+                            title: {
+                                display: true,
+                                text: 'Número da OS'
+                            }
+                        }
+                    },
+                    plugins: {
+                        legend: {
+                            display: false
+                        },
+                        tooltip: {
+                            callbacks: {
+                                label: function(context) {
+                                    let label = context.dataset.label || '';
+                                    if (label) {
+                                        label += ': ';
+                                    }
+                                    if (context.parsed.y !== null) {
+                                        label += context.parsed.y.toLocaleString('pt-BR');
+                                    }
+                                    return label;
+                                }
+                            }
+                        }
+                    }
+                }
+            });
+        }
+
+        function limparBuscaHistorico() {
+            document.getElementById('buscarOsNumero').value = '';
+            document.getElementById('buscarColaborador').value = '';
+            document.getElementById('buscarProduto').value = '';
+            document.getElementById('buscarData').value = '';
+            buscarHistorico();
+        }
+
+        // --- Funções de Exportação para Excel ---
+        function exportarExcel(rota) {
+            window.location.href = rota;
+        }
+
+        function exportarHistoricoParaExcel() {
+            const os = document.getElementById('buscarOsNumero').value;
+            const colaborador = document.getElementById('buscarColaborador').value;
+            const produto = document.getElementById('buscarProduto').value;
+            const data = document.getElementById('buscarData').value;
+            const url = `/exportar_historico_excel?os=${encodeURIComponent(os)}&colaborador=${encodeURIComponent(colaborador)}&produto=${encodeURIComponent(produto)}&data=${encodeURIComponent(data)}`;
+            window.location.href = url;
+        }
+
+        // ====================================================================
+        //                    FUNÇÕES PARA CARTÕES RFID
+        // ====================================================================
+
+        function abrirModalCadastroCartao() {
+            $('#cartoesRfidModal').modal('hide');
+            $('#cadastrarCartaoModal').modal('show');
+            document.getElementById('cartaoUid').value = '';
+            document.getElementById('cartaoNome').value = '';
+            document.getElementById('cartaoNome').focus();
+            document.getElementById('cartaoId').value = '';
+            document.getElementById('cartaoOs').value = '';
+            document.getElementById('cartaoOperacao').value = '';
+        }
+
+        // Função para capturar UID do cartão via ESP32
+        function capturarUidCartao() {
+            // Mostra mensagem para o usuário
+            document.getElementById('cartaoUid').value = 'Aguardando cartão...';
+
+            // Verifica periodicamente se o UID foi capturado
+            const checkUid = setInterval(async () => {
+                try {
+                    const response = await fetch('/obter_ultimo_uid');
+                    const data = await response.json();
+                    if (data.uid) {
+                        document.getElementById('cartaoUid').value = data.uid;
+                        clearInterval(checkUid);
+                        alert('UID capturado com sucesso: ' + data.uid);
+                    }
+                } catch (error) {
+                    console.log('Aguardando UID...');
+                }
+            }, 1000); // Verifica a cada 1 segundo
+
+            // Timeout após 30 segundos
+            setTimeout(() => {
+                clearInterval(checkUid);
+                if (document.getElementById('cartaoUid').value === 'Aguardando cartão...') {
+                    document.getElementById('cartaoUid').value = '';
+                    alert('Timeout: Nenhum cartão foi detectado. Certifique-se de que o ESP32 está conectado e aproximou o cartão.');
+                }
+            }, 30000);
+        }
+
+        async function carregarCartoesRfid() {
+            try {
+                const response = await fetch('/listar_cartoes_rfid');
+                const cartoes = await response.json();
+
+                const tableBody = document.getElementById('cartoesTableBody');
+                tableBody.innerHTML = '';
+
+                cartoes.forEach(cartao => {
+                    const row = tableBody.insertRow();
+                    row.insertCell().textContent = cartao.uid;
+                    row.insertCell().textContent = cartao.nome || '-';
+                    row.insertCell().textContent = cartao.id_colaborador || '-';
+                    row.insertCell().textContent = cartao.os_atual || '-';
+                    row.insertCell().textContent = cartao.operacao || '-';
+                    row.insertCell().textContent = cartao.data_cadastro ? new Date(cartao.data_cadastro).toLocaleString('pt-BR') : '-';
+
+                    const acoesCell = row.insertCell();
+                    const deleteBtn = document.createElement('button');
+                    deleteBtn.className = 'btn btn-sm btn-danger';
+                    deleteBtn.textContent = 'Remover';
+                    deleteBtn.onclick = () => removerCartao(cartao.uid);
+                    acoesCell.appendChild(deleteBtn);
+                });
+            } catch (error) {
+                console.error('Erro ao carregar cartões:', error);
+            }
+        }
+
+        async function cadastrarCartao() {
+            const uid = document.getElementById('cartaoUid').value;
+            const nome = document.getElementById('cartaoNome').value;
+            const id_colaborador = document.getElementById('cartaoId').value;
+            const os_atual = document.getElementById('cartaoOs').value;
+            const operacao = document.getElementById('cartaoOperacao').value;
+
+            if (!uid || !nome || !id_colaborador || !os_atual || !operacao) {
+                alert('Preencha todos os campos obrigatórios');
+                return;
+            }
+
+            try {
+                const response = await fetch('/cadastrar_cartao_rfid', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        uid, nome, id_colaborador, os_atual, operacao
+                    })
+                });
+
+                const result = await response.json();
+                if (response.ok) {
+                    alert(result.msg);
+                    $('#cadastrarCartaoModal').modal('hide');
+                    $('#cartoesRfidModal').modal('show');
+                    carregarCartoesRfid();
+                } else {
+                    alert('Erro: ' + result.erro);
+                }
+            } catch (error) {
+                alert('Erro de conexão: ' + error.message);
+            }
+        }
+
+        async function removerCartao(uid) {
+            if (!confirm(`Remover cartão ${uid}?`)) return;
+
+            try {
+                const response = await fetch(`/remover_cartao_rfid/${uid}`, {
+                    method: 'DELETE'
+                });
+
+                const result = await response.json();
+                alert(result.msg);
+                carregarCartoesRfid();
+            } catch (error) {
+                alert('Erro de conexão: ' + error.message);
+            }
+        }
+
+        // Carregar cartões quando o modal for aberto
+        document.getElementById('cartoesRfidModal').addEventListener('show.bs.modal', carregarCartoesRfid);
+
+    </script>
+</body>
+</html>
