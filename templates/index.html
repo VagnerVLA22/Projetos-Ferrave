@@ -488,24 +488,24 @@
         </div>
     </div>
 
-    <div class="modal fade" id="cartoesRfidModal" tabindex="-1" aria-labelledby="cartoesRfidModalLabel" aria-hidden="true">
+    <div class="modal fade" id="colaboradoresModal" tabindex="-1" aria-labelledby="colaboradoresModalLabel" aria-hidden="true">
         <div class="modal-dialog modal-xl">
             <div class="modal-content">
                 <div class="modal-header">
-                    <h5 class="modal-title" id="cartoesRfidModalLabel">Gerenciar Cartões RFID</h5>
+                    <h5 class="modal-title" id="colaboradoresModalLabel">Gerenciar Colaboradores</h5>
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
                 <div class="modal-body">
                     <div class="d-flex justify-content-between mb-3">
-                        <h5>Cartões Cadastrados</h5>
-                        <button type="button" class="btn btn-success" onclick="abrirModalCadastroCartao()">Cadastrar Novo Cartão</button>
+                        <h5>Colaboradores Cadastrados</h5>
+                        <button type="button" class="btn btn-success" onclick="abrirModalCadastroColaborador()">Cadastrar Novo Colaborador</button>
                     </div>
 
                     <div class="table-responsive">
                         <table class="table table-striped table-hover table-bordered">
                             <thead>
                                 <tr>
-                                    <th>UID</th>
+                                    <th>Nome</th>
                                     <th>ID Colaborador</th>
                                     <th>OS Atual</th>
                                     <th>Operação</th>
@@ -516,10 +516,136 @@
                                     <th>Ações</th>
                                 </tr>
                             </thead>
+                            <tbody id="colaboradoresTableBody">
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal fade" id="cadastrarColaboradorModal" tabindex="-1" aria-labelledby="cadastrarColaboradorModalLabel" aria-hidden="true">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title" id="cadastrarColaboradorModalLabel">Cadastrar Colaborador</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <form id="formCadastrarColaborador">
+                        <div class="mb-3">
+                            <label for="colabNome" class="form-label">Nome do Colaborador</label>
+                            <input type="text" class="form-control" id="colabNome" required>
+                        </div>
+                        <div class="mb-3">
+                            <label for="colabId" class="form-label">ID do Colaborador</label>
+                            <input type="text" class="form-control" id="colabId" required>
+                        </div>
+                        <div class="mb-3">
+                            <label for="colabOs" class="form-label">OS Atual</label>
+                            <input type="text" class="form-control" id="colabOs" required>
+                        </div>
+                        <div class="mb-3">
+                            <label for="colabOperacao" class="form-label">Operação</label>
+                            <input type="text" class="form-control" id="colabOperacao" placeholder="Ex: 10, 20, 30" required>
+                        </div>
+                        <div class="mb-3">
+                            <label for="colabCliente" class="form-label">Cliente</label>
+                            <input type="text" class="form-control" id="colabCliente">
+                        </div>
+                        <div class="mb-3">
+                            <label for="colabProduto" class="form-label">Produto</label>
+                            <input type="text" class="form-control" id="colabProduto">
+                        </div>
+                        <div class="mb-3">
+                            <label for="colabQuantidade" class="form-label">Quantidade Definida (PCP)</label>
+                            <input type="number" class="form-control" id="colabQuantidade" min="0" value="0">
+                        </div>
+                        <button type="button" class="btn btn-primary" onclick="cadastrarColaborador()">Cadastrar Colaborador</button>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal fade" id="cartoesRfidModal" tabindex="-1" aria-labelledby="cartoesRfidModalLabel" aria-hidden="true">
+        <div class="modal-dialog modal-xl">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title" id="cartoesRfidModalLabel">Cadastrar Cartões RFID</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="d-flex justify-content-between mb-3">
+                        <h5>Cartões Cadastrados</h5>
+                        <button type="button" class="btn btn-success" onclick="abrirModalCadastrarCartao()">Cadastrar Novo Cartão</button>
+                    </div>
+
+                    <div class="table-responsive">
+                        <table class="table table-striped table-hover table-bordered">
+                            <thead>
+                                <tr>
+                                    <th>UID Cartão</th>
+                                    <th>ID Colaborador</th>
+                                    <th>OS Atual</th>
+                                    <th>Operação</th>
+                                    <th>Data Cadastro</th>
+                                    <th>Ações</th>
+                                </tr>
+                            </thead>
                             <tbody id="cartoesTableBody">
                             </tbody>
                         </table>
                     </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal fade" id="cadastrarCartaoModal" tabindex="-1" aria-labelledby="cadastrarCartaoModalLabel" aria-hidden="true">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title" id="cadastrarCartaoModalLabel">Cadastrar Cartão RFID</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <form id="formCadastrarCartao">
+                        <div class="mb-3">
+                            <label for="cartaoUid" class="form-label">UID do Cartão</label>
+                            <div class="input-group">
+                                <input type="text" class="form-control" id="cartaoUid" required readonly>
+                                <button type="button" class="btn btn-outline-secondary" onclick="capturarUidCartao()">Capturar UID</button>
+                            </div>
+                            <small class="form-text text-muted">Clique em "Capturar UID" e aproxime o cartão no ESP32</small>
+                        </div>
+                        <div class="mb-3">
+                            <label for="cartaoId" class="form-label">ID do Colaborador</label>
+                            <input type="text" class="form-control" id="cartaoId" required>
+                        </div>
+                        <div class="mb-3">
+                            <label for="cartaoOs" class="form-label">OS Atual</label>
+                            <input type="text" class="form-control" id="cartaoOs" required>
+                        </div>
+                        <div class="mb-3">
+                            <label for="cartaoOperacao" class="form-label">Operação</label>
+                            <input type="text" class="form-control" id="cartaoOperacao" placeholder="Ex: 10, 20, 30" required>
+                        </div>
+                        <div class="mb-3">
+                            <label for="cartaoCliente" class="form-label">Cliente</label>
+                            <input type="text" class="form-control" id="cartaoCliente">
+                        </div>
+                        <div class="mb-3">
+                            <label for="cartaoProduto" class="form-label">Produto</label>
+                            <input type="text" class="form-control" id="cartaoProduto">
+                        </div>
+                        <div class="mb-3">
+                            <label for="cartaoQuantidade" class="form-label">Quantidade Definida (PCP)</label>
+                            <input type="number" class="form-control" id="cartaoQuantidade" min="0" value="0">
+                        </div>
+                        <button type="button" class="btn btn-primary" onclick="cadastrarCartao()">Cadastrar Cartão</button>
+                    </form>
                 </div>
             </div>
         </div>
@@ -1281,18 +1407,149 @@
         }
 
         // ====================================================================
+        //                    FUNÇÕES PARA COLABORADORES
+        // ====================================================================
+
+        function abrirModalCadastroColaborador() {
+            $('#colaboradoresModal').modal('hide');
+            $('#cadastrarColaboradorModal').modal('show');
+            document.getElementById('colabNome').value = '';
+            document.getElementById('colabNome').focus();
+            document.getElementById('colabId').value = '';
+            document.getElementById('colabOs').value = '';
+            document.getElementById('colabOperacao').value = '';
+            document.getElementById('colabCliente').value = '';
+            document.getElementById('colabProduto').value = '';
+            document.getElementById('colabQuantidade').value = '0';
+        }
+
+        async function carregarColaboradores() {
+            try {
+                const response = await fetch('/listar_colaboradores');
+                const colaboradores = await response.json();
+
+                const tableBody = document.getElementById('colaboradoresTableBody');
+                tableBody.innerHTML = '';
+
+                colaboradores.forEach(colab => {
+                    const row = tableBody.insertRow();
+                    row.insertCell().textContent = colab.nome;
+                    row.insertCell().textContent = colab.id_colaborador;
+                    row.insertCell().textContent = colab.os_atual || '-';
+                    row.insertCell().textContent = colab.operacao || '-';
+                    row.insertCell().textContent = colab.cliente || '-';
+                    row.insertCell().textContent = colab.produto || '-';
+                    row.insertCell().textContent = colab.quantidade_definida || '0';
+                    row.insertCell().textContent = colab.data_cadastro ? new Date(colab.data_cadastro).toLocaleString('pt-BR') : '-';
+
+                    const acoesCell = row.insertCell();
+                    const deleteBtn = document.createElement('button');
+                    deleteBtn.className = 'btn btn-sm btn-danger';
+                    deleteBtn.textContent = 'Remover';
+                    deleteBtn.onclick = () => removerColaborador(colab.id_colaborador);
+                    acoesCell.appendChild(deleteBtn);
+                });
+            } catch (error) {
+                console.error('Erro ao carregar colaboradores:', error);
+            }
+        }
+
+        async function cadastrarColaborador() {
+            const nome = document.getElementById('colabNome').value;
+            const id_colaborador = document.getElementById('colabId').value;
+            const os_atual = document.getElementById('colabOs').value;
+            const operacao = document.getElementById('colabOperacao').value;
+            const cliente = document.getElementById('colabCliente').value;
+            const produto = document.getElementById('colabProduto').value;
+            const quantidade_definida = parseInt(document.getElementById('colabQuantidade').value) || 0;
+
+            if (!nome || !id_colaborador || !os_atual || !operacao) {
+                alert('Preencha todos os campos obrigatórios');
+                return;
+            }
+
+            try {
+                const response = await fetch('/cadastrar_colaborador', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        nome, id_colaborador, os_atual, operacao, cliente, produto, quantidade_definida
+                    })
+                });
+
+                const result = await response.json();
+                if (response.ok) {
+                    alert(result.msg);
+                    $('#cadastrarColaboradorModal').modal('hide');
+                    $('#colaboradoresModal').modal('show');
+                    carregarColaboradores();
+                } else {
+                    alert('Erro: ' + result.erro);
+                }
+            } catch (error) {
+                alert('Erro de conexão: ' + error.message);
+            }
+        }
+
+        async function removerColaborador(id_colaborador) {
+            if (!confirm(`Remover colaborador ${id_colaborador}?`)) return;
+
+            try {
+                const response = await fetch(`/remover_colaborador/${id_colaborador}`, {
+                    method: 'DELETE'
+                });
+
+                const result = await response.json();
+                alert(result.msg);
+                carregarColaboradores();
+            } catch (error) {
+                alert('Erro de conexão: ' + error.message);
+            }
+        }
+
+        // ====================================================================
         //                    FUNÇÕES PARA CARTÕES RFID
         // ====================================================================
 
-        function abrirModalCadastroCartao() {
+        async function abrirModalCadastrarCartao() {
             $('#cartoesRfidModal').modal('hide');
             $('#cadastrarCartaoModal').modal('show');
             document.getElementById('cartaoUid').value = '';
-            document.getElementById('cartaoNome').value = '';
-            document.getElementById('cartaoNome').focus();
             document.getElementById('cartaoId').value = '';
+            document.getElementById('cartaoId').focus();
             document.getElementById('cartaoOs').value = '';
             document.getElementById('cartaoOperacao').value = '';
+            document.getElementById('cartaoCliente').value = '';
+            document.getElementById('cartaoProduto').value = '';
+            document.getElementById('cartaoQuantidade').value = '0';
+
+            // Verificar se a OS já existe para preencher dados automaticamente
+            const osInput = document.getElementById('cartaoOs');
+            osInput.addEventListener('blur', async function() {
+                const os_numero = this.value.trim();
+                if (os_numero) {
+                    try {
+                        const response = await fetch(`/verificar_os/${encodeURIComponent(os_numero)}`);
+                        const data = await response.json();
+                        if (data.existe) {
+                            document.getElementById('cartaoCliente').value = data.cliente || '';
+                            document.getElementById('cartaoProduto').value = data.produto || '';
+                            document.getElementById('cartaoQuantidade').value = data.quantidade_definida || '0';
+                            // Tornar campos readonly se OS já existe
+                            document.getElementById('cartaoCliente').readOnly = true;
+                            document.getElementById('cartaoProduto').readOnly = true;
+                            document.getElementById('cartaoQuantidade').readOnly = true;
+                        } else {
+                            // OS nova - permitir edição
+                            document.getElementById('cartaoCliente').readOnly = false;
+                            document.getElementById('cartaoProduto').readOnly = false;
+                            document.getElementById('cartaoQuantidade').readOnly = false;
+                        }
+                    } catch (error) {
+                        console.error('Erro ao verificar OS:', error);
+                    }
+                }
+            });
         }
 
         // Função para capturar UID do cartão via ESP32
@@ -1327,32 +1584,29 @@
 
         async function carregarCartoesRfid() {
             try {
-                const response = await fetch('/listar_cartoes_rfid');
-                const cartoes = await response.json();
+                const response = await fetch('/listar_cartao_colaborador');
+                const associacoes = await response.json();
 
                 const tableBody = document.getElementById('cartoesTableBody');
                 tableBody.innerHTML = '';
 
-                cartoes.forEach(cartao => {
+                associacoes.forEach(assoc => {
                     const row = tableBody.insertRow();
-                    row.insertCell().textContent = cartao.uid;
-                    row.insertCell().textContent = cartao.id_colaborador || '-';
-                    row.insertCell().textContent = cartao.os_atual || '-';
-                    row.insertCell().textContent = cartao.operacao || '-';
-                    row.insertCell().textContent = cartao.cliente || '-';
-                    row.insertCell().textContent = cartao.produto || '-';
-                    row.insertCell().textContent = cartao.quantidade_definida || '0';
-                    row.insertCell().textContent = cartao.data_cadastro ? new Date(cartao.data_cadastro).toLocaleString('pt-BR') : '-';
+                    row.insertCell().textContent = assoc.uid_cartao;
+                    row.insertCell().textContent = assoc.id_colaborador;
+                    row.insertCell().textContent = assoc.os_atual || '-';
+                    row.insertCell().textContent = assoc.operacao || '-';
+                    row.insertCell().textContent = assoc.data_associacao ? new Date(assoc.data_associacao).toLocaleString('pt-BR') : '-';
 
                     const acoesCell = row.insertCell();
                     const deleteBtn = document.createElement('button');
                     deleteBtn.className = 'btn btn-sm btn-danger';
                     deleteBtn.textContent = 'Remover';
-                    deleteBtn.onclick = () => removerCartao(cartao.uid);
+                    deleteBtn.onclick = () => removerAssociacaoCartao(assoc.uid_cartao);
                     acoesCell.appendChild(deleteBtn);
                 });
             } catch (error) {
-                console.error('Erro ao carregar cartões:', error);
+                console.error('Erro ao carregar associações:', error);
             }
         }
 
@@ -1371,33 +1625,52 @@
             }
 
             try {
-                const response = await fetch('/cadastrar_cartao_rfid', {
+                const response = await fetch('/cadastrar_colaborador', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
-                        uid, id_colaborador, os_atual, operacao, cliente, produto, quantidade_definida
+                        nome: id_colaborador, id_colaborador, os_atual, operacao, cliente, produto, quantidade_definida
                     })
                 });
 
                 const result = await response.json();
                 if (response.ok) {
-                    alert(result.msg);
-                    $('#cadastrarCartaoModal').modal('hide');
-                    $('#cartoesRfidModal').modal('show');
-                    carregarCartoesRfid();
+                    // Agora associar o cartão ao colaborador
+                    const responseAssoc = await fetch('/associar_cartao_colaborador', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            uid_cartao: uid, id_colaborador
+                        })
+                    });
+
+                    const resultAssoc = await responseAssoc.json();
+                    if (responseAssoc.ok) {
+                        alert('Cartão cadastrado com sucesso!');
+                        $('#cadastrarCartaoModal').modal('hide');
+                        $('#cartoesRfidModal').modal('show');
+                        carregarCartoesRfid();
+                    } else {
+                        alert('Colaborador cadastrado, mas erro ao associar cartão: ' + resultAssoc.erro);
+                    }
                 } else {
-                    alert('Erro: ' + result.erro);
+                    alert('Erro ao cadastrar colaborador: ' + result.erro);
                 }
             } catch (error) {
-                alert('Erro de conexão: ' + error.message);
+                // Trata erro de JSON inválido (página HTML ao invés de JSON)
+                if (error.message.includes('JSON') || error.message.includes('DOCTYPE')) {
+                    alert('Erro de conexão: Servidor retornou página HTML ao invés de resposta JSON. Verifique se o servidor Flask está rodando.');
+                } else {
+                    alert('Erro de conexão: ' + error.message);
+                }
             }
         }
 
-        async function removerCartao(uid) {
-            if (!confirm(`Remover cartão ${uid}?`)) return;
+        async function removerAssociacaoCartao(uid_cartao) {
+            if (!confirm(`Remover cartão ${uid_cartao}?`)) return;
 
             try {
-                const response = await fetch(`/remover_cartao_rfid/${uid}`, {
+                const response = await fetch(`/remover_associacao_cartao/${uid_cartao}`, {
                     method: 'DELETE'
                 });
 
@@ -1409,7 +1682,9 @@
             }
         }
 
-        // Carregar cartões quando o modal for aberto
+        // Carregar colaboradores quando o modal for aberto
+        document.getElementById('colaboradoresModal').addEventListener('show.bs.modal', carregarColaboradores);
+        // Carregar associações quando o modal for aberto
         document.getElementById('cartoesRfidModal').addEventListener('show.bs.modal', carregarCartoesRfid);
 
     </script>

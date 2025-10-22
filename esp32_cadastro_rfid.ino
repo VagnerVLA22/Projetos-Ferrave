@@ -17,13 +17,8 @@ const char* ap_password = "parangole&@"; // **MUDE A SENHA SE FOR USAR EM PRODU�
 WebServer server(80);
 
 // --- VARIÁVEIS DE ESTADO E MEMÓRIA RFID ---
-String nomeTemporario = "";
-String idTemporario = "";
-String osTemporaria = "";
-String operacaoTemporaria = "";  // Novo campo para operação
+String idTemporario = "";  // Apenas ID do colaborador
 bool aguardandoCartao = false;
-bool aguardandoLeitura = false;
-bool aguardandoLimpeza = false;
 
 // Blocos de Memória no Cartão MIFARE S50 (Setor 1)
 #define BLOCK_ID 4         // Bloco para o ID do Colaborador
@@ -185,85 +180,15 @@ const char* HTML_FORM = R"====(
 <!DOCTYPE html>
 <html>
 <head><meta name="viewport" content="width=device-width, initial-scale=1"></head>
-<style>
-body{font-family: Arial; max-width: 400px; margin: auto;}
-input[type=submit] { background-color: #4CAF50; color: white; padding: 10px 20px; border: none; cursor: pointer; border-radius: 5px; margin-top: 15px;}
-.btn-secondary { background-color: #6c757d; margin-left: 10px;}
-.btn-danger { background-color: #dc3545; margin-left: 10px;}
-</style>
+<style>body{font-family: Arial; max-width: 400px; margin: auto;} input[type=submit] { background-color: #4CAF50; color: white; padding: 10px 20px; border: none; cursor: pointer; border-radius: 5px; margin-top: 15px;}</style>
 <body>
   <h1>Programador de Cartões RFID</h1>
-
-  <button type="button" class="btn btn-secondary" onclick="lerCartao()">LER CARTÃO EXISTENTE</button>
-  <button type="button" class="btn btn-danger" onclick="limparCartao()">LIMPAR CARTÃO</button>
-
   <form action="/gravar" method="POST">
-    <h3>Dados do Colaborador:</h3>
-    Nome (Max 16): <input type="text" name="nome" id="nome" maxlength="16" required><br><br>
-    ID (Max 16): <input type="text" name="id" id="id" maxlength="16" required><br><br>
-    <hr>
-    <h3>Ordem de Serviço:</h3>
-    OS Atual (Max 16): <input type="text" name="os_atual" id="os_atual" maxlength="16" required><br><br>
-    <h3>Operação:</h3>
-    Nº Operação (Max 16): <input type="text" name="operacao" id="operacao" maxlength="16" placeholder="Ex: 10, 20, 30" required><br><br>
-    <input type="submit" value="GRAVAR NOVO CARTÃO">
+    <h3>ID do Colaborador:</h3>
+    ID (Max 16): <input type="text" name="id" maxlength="16" placeholder="Ex: 001, 002, etc." required><br><br>
+    <input type="submit" value="GRAVAR ID NO CARTÃO">
   </form>
-
-  <div id="dadosLidos" style="margin-top: 20px; padding: 10px; background-color: #f8f9fa; border-radius: 5px; display: none;">
-    <h4>Dados Lidos do Cartão:</h4>
-    <p id="dadosTexto"></p>
-    <button type="button" class="btn btn-primary" onclick="preencherFormulario()">PREENCHER FORMULÁRIO</button>
-  </div>
-
   <hr>
-  <script>
-    function lerCartao() {
-      fetch('/ler_cartao')
-        .then(response => response.json())
-        .then(data => {
-          if (data.sucesso) {
-            document.getElementById('dadosTexto').innerHTML =
-              '<b>Nome:</b> ' + data.nome + '<br>' +
-              '<b>ID:</b> ' + data.id + '<br>' +
-              '<b>OS:</b> ' + data.os + '<br>' +
-              '<b>Operação:</b> ' + data.operacao;
-            document.getElementById('dadosLidos').style.display = 'block';
-          } else {
-            alert('Erro ao ler cartão: ' + data.erro);
-          }
-        })
-        .catch(error => {
-          alert('Erro de conexão: ' + error);
-        });
-    }
-
-    function preencherFormulario() {
-      fetch('/ler_cartao')
-        .then(response => response.json())
-        .then(data => {
-          if (data.sucesso) {
-            document.getElementById('nome').value = data.nome;
-            document.getElementById('id').value = data.id;
-            document.getElementById('os_atual').value = data.os;
-            document.getElementById('operacao').value = data.operacao;
-            document.getElementById('dadosLidos').style.display = 'none';
-          }
-        });
-    }
-
-    function limparCartao() {
-      if (confirm('Tem certeza que deseja limpar TODOS os dados do cartão? Esta ação não pode ser desfeita!')) {
-        fetch('/limpar_cartao', { method: 'POST' })
-          .then(response => response.json())
-          .then(data => {
-            alert(data.msg || data.erro);
-          })
-          .catch(error => {
-            alert('Erro de conexão: ' + error);
-          });
-      }
-    }
-  </script>
 </body>
 </html>
 )====";
@@ -283,25 +208,19 @@ void handleLimparCartao() {
 }
 
 void handleGravar() {
-    if (server.hasArg("nome") && server.hasArg("id") && server.hasArg("os_atual") && server.hasArg("operacao")) {
-        // Recebe e armazena os dados do formulario
-        nomeTemporario = server.arg("nome");
+    if (server.hasArg("id")) {
+        // Recebe apenas o ID do colaborador
         idTemporario = server.arg("id");
-        osTemporaria = server.arg("os_atual");
-        operacaoTemporaria = server.arg("operacao");  // Novo campo
 
         aguardandoCartao = true; // SINALIZA o loop para começar a procurar o cartão
 
         // Feedback para o usuário na página web
-        String msg = "<h2>Dados recebidos com sucesso!</h2>";
-        msg += "<p><b>Nome:</b> " + nomeTemporario + "<br>";
-        msg += "<b>ID:</b> " + idTemporario + "<br>";
-        msg += "<b>OS:</b> " + osTemporaria + "<br>";
-        msg += "<b>Operação:</b> " + operacaoTemporaria + "</p>";
+        String msg = "<h2>ID recebido com sucesso!</h2>";
+        msg += "<p><b>ID:</b> " + idTemporario + "</p>";
         msg += "<h2>APROXIME O CARTÃO RFID AGORA para gravar.</h2>";
         server.send(200, "text/html", msg);
     } else {
-        server.send(400, "text/plain", "Erro: dados incompletos.");
+        server.send(400, "text/plain", "Erro: ID não fornecido.");
     }
 }
 
@@ -503,39 +422,21 @@ void loop() {
                 Serial.println("Cartão vazio ou novo - pronto para gravação.");
             }
 
-            // 1. Converte e preenche os 4 dados para arrays de 16 bytes
+            // 1. Converte o ID para array de 16 bytes
             byte idBytes[16];
-            byte nomeBytes[16];
-            byte osBytes[16];
-            byte operacaoBytes[16];  // Novo array para operação
-
             convertStringToPaddedBytes(idTemporario, idBytes);
-            convertStringToPaddedBytes(nomeTemporario, nomeBytes);
-            convertStringToPaddedBytes(osTemporaria, osBytes);
-            convertStringToPaddedBytes(operacaoTemporaria, operacaoBytes);  // Converte operação
 
-            // 2. Realiza a gravacao nos 4 blocos (4, 5, 6 e 7)
+            // 2. Grava apenas o bloco ID (4)
             Serial.println("\n--- INICIANDO GRAVAÇÃO ---");
-            Serial.println("IMPORTANTE: Mantenha o cartão próximo durante toda a gravação!");
+            Serial.println("IMPORTANTE: Mantenha o cartão próximo durante a gravação!");
 
-            bool gravacaoCompleta = true;
             Serial.println("Gravando bloco ID...");
-            gravacaoCompleta &= (gravarBloco(BLOCK_ID, idBytes, "ID do Colaborador") == 0);
-            delay(200);  // Pausa maior entre gravações
-            Serial.println("Gravando bloco Nome...");
-            gravacaoCompleta &= (gravarBloco(BLOCK_NOME, nomeBytes, "Nome do Colaborador") == 0);
-            delay(200);
-            Serial.println("Gravando bloco OS...");
-            gravacaoCompleta &= (gravarBloco(BLOCK_OS, osBytes, "OS Atual") == 0);
-            delay(200);
-            Serial.println("Gravando bloco Operação...");
-            gravacaoCompleta &= (gravarBloco(BLOCK_OPERACAO, operacaoBytes, "Operação") == 0);
-            delay(200);
+            int resultado = gravarBloco(BLOCK_ID, idBytes, "ID do Colaborador");
 
-            if (gravacaoCompleta) {
-                Serial.println("\n*** CADASTRO COMPLETO COM SUCESSO! ***");
+            if (resultado == 0) {
+                Serial.println("\n*** ID GRAVADO COM SUCESSO! ***");
             } else {
-                Serial.println("\n*** CADASTRO CONCLUÍDO COM AVISOS - VERIFIQUE OS ERROS ACIMA ***");
+                Serial.println("\n*** ERRO NA GRAVAÇÃO - VERIFIQUE OS ERROS ACIMA ***");
             }
 
             aguardandoCartao = false; // Reseta o estado

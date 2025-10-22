@@ -63,8 +63,8 @@ String lerBloco(byte blockAddr) {
     return result;
 }
 
-// Envia dados do Cartão RFID para o Flask (Rota: /registrar_acesso)
-void enviarDadosRFID(String uid, String nome, String id, String os, String operacao) {
+// Envia apenas o UID do cartão para o servidor
+void enviarUIDCartao(String uid) {
     if (WiFi.status() == WL_CONNECTED) {
         HTTPClient http;
         http.begin(FLASK_ENDPOINT_RFID); // Rota do RFID
@@ -72,16 +72,12 @@ void enviarDadosRFID(String uid, String nome, String id, String os, String opera
 
         StaticJsonDocument<256> doc;
         doc["uid"] = uid;
-        doc["nome"] = nome;
-        doc["id_colaborador"] = id;
-        doc["os_atual"] = os;
-        doc["maquina"] = maquina; // Adicionando identificador da máquina
-        doc["operacao"] = operacao; // Número da operação
+        doc["maquina"] = maquina;
 
         String jsonBuffer;
         serializeJson(doc, jsonBuffer);
 
-        Serial.print("RFID >> Enviando JSON: ");
+        Serial.print("RFID >> Enviando UID: ");
         Serial.println(jsonBuffer);
 
         int httpCode = http.POST(jsonBuffer);
@@ -196,31 +192,17 @@ void loop() {
         }
         uid_string.toUpperCase();
 
-        // Lê os dados dos blocos de memória
-        String id_colab = lerBloco(BLOCK_ID);
-        String nome_colab = lerBloco(BLOCK_NOME);
-        String os_atual = lerBloco(BLOCK_OS);
-        String operacao = lerBloco(BLOCK_OPERACAO);
+        // Apenas lê o UID do cartão (único identificador)
+        String uid_cartao = uid_string;
 
-        Serial.println("\n--- RFID: DADOS LIDOS DO CARTÃO ---");
-        Serial.println("UID: " + uid_string);
-        Serial.println("Nome: " + nome_colab);
-        Serial.println("ID: " + id_colab);
-        Serial.println("OS: " + os_atual);
-        Serial.println("Operação: " + operacao);
+        Serial.println("\n--- RFID: CARTÃO DETECTADO ---");
+        Serial.println("UID: " + uid_cartao);
 
-        // Verifica se os dados foram lidos corretamente
-        if (nome_colab == "ERRO_LEITURA" || id_colab == "ERRO_LEITURA" ||
-            os_atual == "ERRO_LEITURA" || operacao == "ERRO_LEITURA") {
-            Serial.println("RFID >> Erro: Cartão não foi gravado corretamente ou está danificado.");
-            Serial.println("RFID >> Use o ESP32 de cadastro para gravar os dados no cartão.");
+        // Envia apenas o UID para o servidor (que decidirá abrir/fechar baseado na contagem)
+        if (WiFi.status() == WL_CONNECTED) {
+            enviarUIDCartao(uid_cartao);
         } else {
-            // Envia os dados do cartão para a rota do RFID
-            if (WiFi.status() == WL_CONNECTED) {
-                enviarDadosRFID(uid_string, nome_colab, id_colab, os_atual, operacao);
-            } else {
-                Serial.println("RFID >> Erro: WiFi desconectado. Não foi possível enviar dados.");
-            }
+            Serial.println("RFID >> Erro: WiFi desconectado. Não foi possível enviar dados.");
         }
 
         // Encerra a comunicação

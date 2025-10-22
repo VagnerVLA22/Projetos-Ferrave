@@ -62,19 +62,30 @@ def criar_banco():
                     FOREIGN KEY (os_id) REFERENCES ordens_servico(id)
                 )
             ''')
-            # Tabela para cartões RFID
+            # Tabela para colaboradores
             cur.execute('''
-                CREATE TABLE IF NOT EXISTS cartoes_rfid (
+                CREATE TABLE IF NOT EXISTS colaboradores (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
-                    uid TEXT NOT NULL UNIQUE,
-                    id_colaborador TEXT NOT NULL,
-                    os_atual TEXT NOT NULL,
-                    operacao TEXT NOT NULL,
+                    nome TEXT NOT NULL,
+                    id_colaborador TEXT UNIQUE NOT NULL,
+                    os_atual TEXT,
+                    operacao TEXT,
                     cliente TEXT,
                     produto TEXT,
                     quantidade_definida INTEGER DEFAULT 0,
                     data_cadastro TEXT,
                     ativo INTEGER DEFAULT 1
+                )
+            ''')
+            # Tabela para associação cartão-colaborador
+            cur.execute('''
+                CREATE TABLE IF NOT EXISTS cartao_colaborador (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    uid_cartao TEXT NOT NULL UNIQUE,
+                    id_colaborador TEXT NOT NULL,
+                    data_associacao TEXT,
+                    ativo INTEGER DEFAULT 1,
+                    FOREIGN KEY (id_colaborador) REFERENCES colaboradores(id_colaborador)
                 )
             ''')
             con.commit()
@@ -846,11 +857,11 @@ def exportar_excel():
         mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
     )
 
-@app.route('/cadastrar_cartao_rfid', methods=['POST'])
-def cadastrar_cartao_rfid():
-    """Cadastra um cartão RFID no sistema"""
+@app.route('/cadastrar_colaborador', methods=['POST'])
+def cadastrar_colaborador():
+    """Cadastra um colaborador no sistema"""
     dados = request.get_json()
-    uid = dados.get('uid', '').strip()
+    nome = dados.get('nome', '').strip()
     id_colaborador = dados.get('id_colaborador', '').strip()
     os_atual = dados.get('os_atual', '').strip()
     operacao = dados.get('operacao', '').strip()
@@ -859,35 +870,158 @@ def cadastrar_cartao_rfid():
     quantidade_definida = int(dados.get('quantidade_definida', 0))
 
     # Validações obrigatórias
-    if not uid or not id_colaborador or not os_atual or not operacao:
-        return jsonify({'erro': 'UID, ID do colaborador, OS atual e operação são obrigatórios'}), 400
+    if not nome or not id_colaborador or not os_atual or not operacao:
+        return jsonify({'erro': 'Nome, ID do colaborador, OS atual e operação são obrigatórios'}), 400
 
     now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
     with get_db_connection() as con:
         cur = con.cursor()
 
-        # Verificar se cartão já existe
-        cur.execute("SELECT id FROM cartoes_rfid WHERE uid=?", (uid,))
+        # Verificar se colaborador já existe
+        cur.execute("SELECT id FROM colaboradores WHERE id_colaborador=?", (id_colaborador,))
         if cur.fetchone():
-            # Atualizar cartão existente
+            # Atualizar colaborador existente
             cur.execute('''
-                UPDATE cartoes_rfid SET
-                    id_colaborador=?, os_atual=?, operacao=?, cliente=?, produto=?, quantidade_definida=?, data_cadastro=?, ativo=1
-                WHERE uid=?
-            ''', (id_colaborador, os_atual, operacao, cliente, produto, quantidade_definida, now, uid))
-            logging.info(f"Cartão RFID atualizado: UID={uid}")
+                UPDATE colaboradores SET
+                    nome=?, os_atual=?, operacao=?, cliente=?, produto=?, quantidade_definida=?, data_cadastro=?, ativo=1
+                WHERE id_colaborador=?
+            ''', (nome, os_atual, operacao, cliente, produto, quantidade_definida, now, id_colaborador))
+            logging.info(f"Colaborador atualizado: {nome} (ID: {id_colaborador})")
         else:
-            # Inserir novo cartão
+            # Inserir novo colaborador
             cur.execute('''
-                INSERT INTO cartoes_rfid (uid, id_colaborador, os_atual, operacao, cliente, produto, quantidade_definida, data_cadastro)
+                INSERT INTO colaboradores (nome, id_colaborador, os_atual, operacao, cliente, produto, quantidade_definida, data_cadastro)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-            ''', (uid, id_colaborador, os_atual, operacao, cliente, produto, quantidade_definida, now))
-            logging.info(f"Cartão RFID cadastrado: UID={uid}")
+            ''', (nome, id_colaborador, os_atual, operacao, cliente, produto, quantidade_definida, now))
+            logging.info(f"Colaborador cadastrado: {nome} (ID: {id_colaborador})")
 
         con.commit()
 
-    return jsonify({'msg': f'Cartão RFID cadastrado com sucesso. UID: {uid}'})
+    return jsonify({'msg': f'Colaborador cadastrado com sucesso: {nome}'})
+
+@app.route('/listar_colaboradores')
+def listar_colaboradores():
+    """Lista todos os colaboradores cadastrados"""
+    with get_db_connection() as con:
+        con.row_factory = sqlite3.Row
+        cur = con.cursor()
+        cur.execute('''
+            SELECT nome, id_colaborador, os_atual, operacao, cliente, produto, quantidade_definida, data_cadastro, ativo
+            FROM colaboradores
+            WHERE ativo = 1
+            ORDER BY data_cadastro DESC
+        ''')
+        colaboradores = cur.fetchall()
+        resultado = [dict(colab) for colab in colaboradores]
+
+    return jsonify(resultado)
+
+@app.route('/remover_colaborador/<id_colaborador>', methods=['DELETE'])
+def remover_colaborador(id_colaborador):
+    """Remove um colaborador do sistema"""
+    with get_db_connection() as con:
+        cur = con.cursor()
+
+        # Verificar se o colaborador existe
+        cur.execute("SELECT id, ativo FROM colaboradores WHERE id_colaborador=?", (id_colaborador,))
+        colab = cur.fetchone()
+
+        if not colab:
+            return jsonify({'erro': f'Colaborador ID {id_colaborador} não encontrado'}), 404
+
+        # Se já está inativo, informar
+        if colab[1] == 0:
+            return jsonify({'msg': f'Colaborador ID {id_colaborador} já está removido'})
+
+        # Desativar o colaborador (soft delete)
+        cur.execute("UPDATE colaboradores SET ativo=0 WHERE id_colaborador=?", (id_colaborador,))
+        con.commit()
+
+    logging.info(f"Colaborador removido: ID={id_colaborador}")
+    return jsonify({'msg': f'Colaborador removido: {id_colaborador}'})
+
+@app.route('/associar_cartao_colaborador', methods=['POST'])
+def associar_cartao_colaborador():
+    """Associa um cartão RFID a um colaborador"""
+    try:
+        dados = request.get_json()
+        uid_cartao = dados.get('uid_cartao', '').strip()
+        id_colaborador = dados.get('id_colaborador', '').strip()
+
+        # Validações obrigatórias
+        if not uid_cartao or not id_colaborador:
+            return jsonify({'erro': 'UID do cartão e ID do colaborador são obrigatórios'}), 400
+
+        now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+
+        with get_db_connection() as con:
+            cur = con.cursor()
+
+            # Verificar se colaborador existe
+            cur.execute("SELECT id FROM colaboradores WHERE id_colaborador=? AND ativo=1", (id_colaborador,))
+            if not cur.fetchone():
+                return jsonify({'erro': f'Colaborador ID {id_colaborador} não encontrado ou inativo'}), 404
+
+            # Primeiro, deletar completamente qualquer associação anterior deste cartão
+            cur.execute("DELETE FROM cartao_colaborador WHERE uid_cartao=?", (uid_cartao,))
+
+            # Criar nova associação (sempre INSERT após DELETE)
+            cur.execute('''
+                INSERT INTO cartao_colaborador (uid_cartao, id_colaborador, data_associacao, ativo)
+                VALUES (?, ?, ?, 1)
+            ''', (uid_cartao, id_colaborador, now))
+
+            con.commit()
+            logging.info(f"Cartão associado ao colaborador: UID={uid_cartao} -> ID={id_colaborador}")
+
+        return jsonify({'msg': f'Cartão associado com sucesso ao colaborador {id_colaborador}'})
+
+    except Exception as e:
+        logging.error(f"Erro ao associar cartão: {str(e)}")
+        return jsonify({'erro': f'Erro interno do servidor: {str(e)}'}), 500
+
+@app.route('/listar_cartao_colaborador')
+def listar_cartao_colaborador():
+    """Lista associações cartão-colaborador"""
+    with get_db_connection() as con:
+        con.row_factory = sqlite3.Row
+        cur = con.cursor()
+        cur.execute('''
+            SELECT cc.uid_cartao, cc.id_colaborador, c.os_atual, c.operacao, cc.data_associacao, cc.ativo
+            FROM cartao_colaborador cc
+            JOIN colaboradores c ON cc.id_colaborador = c.id_colaborador
+            WHERE cc.ativo = 1 AND c.ativo = 1
+            ORDER BY cc.data_associacao DESC
+        ''')
+        associacoes = cur.fetchall()
+        resultado = [dict(assoc) for assoc in associacoes]
+
+    return jsonify(resultado)
+
+@app.route('/remover_associacao_cartao/<uid_cartao>', methods=['DELETE'])
+def remover_associacao_cartao(uid_cartao):
+    """Remove associação cartão-colaborador"""
+    with get_db_connection() as con:
+        cur = con.cursor()
+
+        # Verificar se a associação existe
+        cur.execute("SELECT id, ativo FROM cartao_colaborador WHERE uid_cartao=?", (uid_cartao,))
+        assoc = cur.fetchone()
+
+        if not assoc:
+            return jsonify({'erro': f'Associação para cartão UID {uid_cartao} não encontrada'}), 404
+
+        # Se já está inativo, informar
+        if assoc[1] == 0:
+            return jsonify({'msg': f'Associação para cartão UID {uid_cartao} já está removida'})
+
+        # Desativar a associação (soft delete)
+        cur.execute("UPDATE cartao_colaborador SET ativo=0 WHERE uid_cartao=?", (uid_cartao,))
+        con.commit()
+
+    logging.info(f"Associação cartão-colaborador removida: UID={uid_cartao}")
+    return jsonify({'msg': f'Associação removida para cartão: {uid_cartao}'})
 
 @app.route('/capturar_uid_cartao', methods=['POST'])
 def capturar_uid_cartao():
@@ -1112,99 +1246,167 @@ def dados_grafico_os_encerradas():
 
 @app.route('/registrar_acesso', methods=['POST'])
 def registrar_acesso():
-    """Registra acesso via RFID e abre execução de OS automaticamente"""
+    """Registra acesso via RFID - Abre OU Fecha OS automaticamente baseado na contagem"""
     dados = request.get_json()
-    uid = dados.get('uid', '').strip()
+    uid_cartao = dados.get('uid', '').strip()
     maquina = dados.get('maquina', '').strip()
 
-    # Buscar dados do colaborador pelo UID do cartão (apenas cartões ativos)
-    colaborador_data = None
+    # Validação básica
+    if not uid_cartao or not maquina:
+        return jsonify({'erro': 'UID do cartão e máquina são obrigatórios.'}), 400
+
+    logging.info(f"Cartão RFID detectado: UID={uid_cartao}, Máquina={maquina}")
+
+    # Buscar dados do colaborador associado ao cartão
     with get_db_connection() as con:
         cur = con.cursor()
-        cur.execute("SELECT id_colaborador, os_atual, operacao, cliente, produto, quantidade_definida FROM cartoes_rfid WHERE uid=? AND ativo=1", (uid,))
+
+        # 1. Buscar qual colaborador está associado ao UID do cartão
+        cur.execute("""
+            SELECT c.nome, c.id_colaborador, c.os_atual, c.operacao, c.cliente, c.produto, c.quantidade_definida
+            FROM cartao_colaborador cc
+            JOIN colaboradores c ON cc.id_colaborador = c.id_colaborador
+            WHERE cc.uid_cartao = ? AND cc.ativo = 1 AND c.ativo = 1
+        """, (uid_cartao,))
+
         colaborador_data = cur.fetchone()
 
-    if not colaborador_data:
-        logging.warning(f"Cartão UID {uid} não cadastrado ou removido do sistema")
-        return jsonify({'erro': f'Cartão não cadastrado ou removido. UID: {uid}'}), 404
+        if not colaborador_data:
+            logging.warning(f"Cartão UID {uid_cartao} não associado a nenhum colaborador ativo")
+            return jsonify({'erro': f'Cartão não associado a nenhum colaborador ativo. UID: {uid_cartao}'}), 404
 
-    id_colaborador, os_atual, operacao, cliente, produto, quantidade_definida = colaborador_data
-    colaborador = id_colaborador  # Usar apenas ID do colaborador
-    os_numero = os_atual
-    operacao_execucao_nova = operacao if operacao else 'RFID'
+        nome, id_colaborador, os_atual, operacao, cliente, produto, quantidade_definida = colaborador_data
 
-    # Validação de campos obrigatórios
-    if not colaborador or not os_numero or not maquina:
-        logging.error(f"Dados RFID incompletos: colaborador='{colaborador}', os_numero='{os_numero}', maquina='{maquina}'")
-        return jsonify({'erro': 'Colaborador, número da OS e máquina são obrigatórios.'}), 400
+        # Usar nome como colaborador
+        colaborador = nome
+        os_numero = os_atual
+        operacao_execucao = operacao if operacao else 'RFID'
 
-    logging.info(f"RFID detectado: UID={uid}, Nome={nome}, ID={id_colaborador}, OS={os_atual}, Máquina={maquina}")
+        logging.info(f"Colaborador encontrado: {nome} (ID: {id_colaborador}), OS: {os_atual}, Operação: {operacao}")
 
-    now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
-    with get_db_connection() as con:
-        cur = con.cursor()
-        os_id = None
+        # 2. Verificar se há execução aberta para esta máquina (qualquer colaborador/operação)
+        cur.execute('''
+            SELECT id, quantidade_automatica, os_id, colaborador, operacao_da_execucao
+            FROM os_execucoes
+            WHERE maquina=? AND data_fechamento_execucao IS NULL
+            ORDER BY data_abertura_execucao DESC
+            LIMIT 1
+        ''', (maquina,))
 
-        # 1. Verificar se a OS principal já existe
-        cur.execute("SELECT id, status FROM ordens_servico WHERE os_numero=?", (os_numero,))
-        os_principal_data = cur.fetchone()
+        execucao_aberta = cur.fetchone()
 
-        if os_principal_data:
-            os_id = os_principal_data[0]
-            status_os_principal = os_principal_data[1]
-            logging.info(f"OS {os_numero} encontrada: ID = {os_id}, status = {status_os_principal}")
-            if status_os_principal == 'Fechada':
-                logging.warning(f"Tentativa de abrir OS fechada {os_numero} via RFID")
-                return jsonify({'erro': f'A OS {os_numero} está fechada e não pode ter novas execuções.'}), 400
+        if execucao_aberta:
+            # EXECUÇÃO ABERTA ENCONTRADA - VERIFICAR SE É DO MESMO COLABORADOR
+            execucao_id, quantidade_automatica, os_id_exec, colab_aberto, operacao_aberta = execucao_aberta
+            quantidade_automatica = quantidade_automatica or 0
 
-            # Obter cliente e produto para logging
-            cur.execute("SELECT cliente, produto, quantidade_definida FROM ordens_servico WHERE id = ?", (os_id,))
-            os_info = cur.fetchone()
-            cliente = os_info[0] if os_info else ""
-            produto = os_info[1] if os_info else ""
-            quantidade_definida = os_info[2] if os_info else 0
+            logging.info(f"Execução aberta encontrada: ID={execucao_id}, Colaborador={colab_aberto}, Quantidade automática={quantidade_automatica}")
+
+            # Se é o mesmo colaborador que está tentando fechar
+            if colab_aberto == colaborador:
+                # Se há quantidade automática > 0, fechar a execução
+                if quantidade_automatica > 0:
+                    logging.info(f"Fechando execução automaticamente via RFID: quantidade={quantidade_automatica}")
+
+                    # Calcular saída líquida (quantidade produzida - peças mortas = 0 por padrão)
+                    quantidade_saida_liquida = quantidade_automatica  # Assumindo sem peças mortas
+                    media = calcular_media_hora(None, now, quantidade_automatica)  # Data abertura será buscada
+
+                    # Buscar data de abertura para calcular média
+                    cur.execute("SELECT data_abertura_execucao FROM os_execucoes WHERE id=?", (execucao_id,))
+                    data_abertura_row = cur.fetchone()
+                    data_abertura = data_abertura_row[0] if data_abertura_row else now
+
+                    media = calcular_media_hora(data_abertura, now, quantidade_automatica)
+
+                    # Fechar execução
+                    cur.execute('''
+                        UPDATE os_execucoes SET
+                            data_fechamento_execucao = ?,
+                            quantidade_produzida_execucao = ?,
+                            quantidade_saida_liquida_execucao = ?,
+                            media_hora_execucao = ?,
+                            observacao_execucao = ?
+                        WHERE id = ?
+                    ''', (now, quantidade_automatica, quantidade_saida_liquida, media,
+                          f"Fechado via RFID - UID: {uid_cartao}", execucao_id))
+
+                    con.commit()
+
+                    logging.info(f"Execução fechada automaticamente: OS {os_numero}, Colaborador {colaborador}, Produzido: {quantidade_automatica}")
+                    return jsonify({'msg': f'Execução fechada automaticamente via RFID. Produzido: {quantidade_automatica} peças.'})
+
+                else:
+                    # Execução aberta mas sem produção - manter aberta
+                    logging.info(f"Execução aberta mas sem produção - mantendo aberta")
+                    return jsonify({'msg': f'Execução já aberta para você na máquina {maquina}. Continue produzindo.'})
+            else:
+                # Máquina ocupada por outro colaborador
+                logging.warning(f"Máquina {maquina} já está em uso pelo colaborador {colab_aberto}")
+                return jsonify({'erro': f'Máquina {maquina} já está em uso pelo colaborador {colab_aberto}. Aguarde a finalização.'}), 409
+
         else:
-            # Se a OS principal não existe, criar com valores padrão
-            logging.info(f"OS {os_numero} não encontrada, criando nova via RFID")
+            # NENHUMA EXECUÇÃO ABERTA - ABRIR NOVA EXECUÇÃO
+            logging.info(f"Nenhuma execução aberta - abrindo nova execução via RFID")
+
+            os_id = None
+
+            # 3. Verificar se a OS principal já existe
+            cur.execute("SELECT id, status FROM ordens_servico WHERE os_numero=?", (os_numero,))
+            os_principal_data = cur.fetchone()
+
+            if os_principal_data:
+                os_id = os_principal_data[0]
+                status_os_principal = os_principal_data[1]
+                logging.info(f"OS {os_numero} encontrada: ID = {os_id}, status = {status_os_principal}")
+                if status_os_principal == 'Fechada':
+                    logging.warning(f"Tentativa de abrir OS fechada {os_numero} via RFID")
+                    return jsonify({'erro': f'A OS {os_numero} está fechada e não pode ter novas execuções.'}), 400
+
+                # Atualizar dados da OS se fornecidos
+                if cliente or produto or quantidade_definida:
+                    cur.execute("""
+                        UPDATE ordens_servico
+                        SET cliente = ?, produto = ?, quantidade_definida = ?
+                        WHERE id = ?
+                    """, (cliente if cliente else "", produto if produto else "", quantidade_definida if quantidade_definida else 0, os_id))
+            else:
+                # Se a OS principal não existe, criar ela
+                logging.info(f"OS {os_numero} não encontrada, criando nova via RFID")
+                cur.execute('''
+                    INSERT INTO ordens_servico (os_numero, cliente, produto, quantidade_definida, status)
+                    VALUES (?, ?, ?, ?, ?)
+                ''', (os_numero, cliente if cliente else "", produto if produto else "", quantidade_definida if quantidade_definida else 0, 'Aberta'))
+                os_id = cur.lastrowid
+                logging.info(f"OS {os_numero} criada com ID = {os_id}")
+
+            # 4. Verificar se há alguma execução aberta nesta máquina (qualquer colaborador)
             cur.execute('''
-                INSERT INTO ordens_servico (os_numero, cliente, produto, quantidade_definida, status)
-                VALUES (?, ?, ?, ?, ?)
-            ''', (os_numero, "", "", 0, 'Aberta'))
-            os_id = cur.lastrowid
-            cliente = ""
-            produto = ""
-            quantidade_definida = 0
-            logging.info(f"OS {os_numero} criada com ID = {os_id}")
+                SELECT id, colaborador FROM os_execucoes
+                WHERE maquina=? AND data_fechamento_execucao IS NULL
+                LIMIT 1
+            ''', (maquina,))
 
-        # 2. Verificar se já existe uma execução aberta para esta combinação
-        cur.execute('''
-            SELECT id FROM os_execucoes
-            WHERE os_id=?
-              AND colaborador=?
-              AND maquina=?
-              AND operacao_da_execucao=?
-              AND data_fechamento_execucao IS NULL
-        ''', (os_id, colaborador, maquina, operacao_execucao_nova))
+            if cur.fetchone():
+                logging.warning(f"Tentativa de abrir execução em máquina ocupada: {maquina}")
+                return jsonify({'erro': f'Máquina {maquina} já está em uso. Aguarde a finalização da execução atual.'}), 409
 
-        if cur.fetchone():
-            logging.warning(f"Execução já aberta para OS {os_numero}, colaborador {colaborador}, máquina {maquina}")
-            return jsonify({'erro': f'Já existe uma execução aberta para a OS {os_numero} com o colaborador {colaborador} na máquina {maquina} na operação "{operacao_execucao_nova}".'}), 409
+            # 5. Calcular quantidade de entrada para esta operação
+            quantidade_entrada = calcular_quantidade_entrada(os_id, operacao_execucao)
+            logging.info(f"Abrindo execução RFID OS {os_numero}: operação {operacao_execucao}, entrada = {quantidade_entrada}")
 
-        # 3. Calcular quantidade de entrada para esta operação
-        quantidade_entrada = calcular_quantidade_entrada(os_id, operacao_execucao_nova)
-        logging.info(f"Abrindo execução RFID OS {os_numero}: operação {operacao_execucao_nova}, entrada = {quantidade_entrada}")
+            # 6. Abrir uma nova execução para esta OS
+            cur.execute('''
+                INSERT INTO os_execucoes (os_id, colaborador, maquina, data_abertura_execucao, quantidade_entrada_execucao, operacao_da_execucao, observacao_execucao)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+            ''', (os_id, colaborador, maquina, now, quantidade_entrada, operacao_execucao, f"Aberto via RFID - UID: {uid_cartao}"))
 
-        # 4. Abrir uma nova execução para esta OS
-        cur.execute('''
-            INSERT INTO os_execucoes (os_id, colaborador, maquina, data_abertura_execucao, quantidade_entrada_execucao, operacao_da_execucao, observacao_execucao)
-            VALUES (?, ?, ?, ?, ?, ?, ?)
-        ''', (os_id, colaborador, maquina, now, quantidade_entrada, operacao_execucao_nova, f"Aberto via RFID - UID: {uid}"))
+            con.commit()
 
-        con.commit()
-
-    logging.info(f"Execução RFID aberta: OS {os_numero}, Colaborador {colaborador}, Máquina {maquina}, Operação {operacao_execucao_nova}")
-    return jsonify({'msg': f'Execução de OS {os_numero} aberta automaticamente via RFID para colaborador {colaborador} na máquina {maquina}.'})
+            logging.info(f"Execução RFID aberta: OS {os_numero}, Colaborador {colaborador}, Máquina {maquina}, Operação {operacao_execucao}")
+            return jsonify({'msg': f'Execução de OS {os_numero} aberta automaticamente via RFID para colaborador {colaborador} na máquina {maquina}.'})
 
 @app.route('/receber_contagem', methods=['POST'])
 def receber_contagem():
@@ -1257,6 +1459,5 @@ if __name__ == '__main__':
     criar_banco()
     criar_indices()
     migrar_banco()
-    from waitress import serve
     logging.info("Servidor iniciado na porta 5000")
-    serve(app, host='0.0.0.0', port=5000)
+    app.run(host='0.0.0.0', port=5000, debug=True)
