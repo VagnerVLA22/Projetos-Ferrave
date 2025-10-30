@@ -130,10 +130,6 @@
                 <h5>Fechar OS</h5>
                 <h5>Processo</h5>
             </button>
-            <button type="button" class="btn btn-danger btn-lg me-3"
-             data-bs-toggle="modal" data-bs-target="#fecharOsGeralModal">
-                <h5>Finalizar OS</h5>
-            </button>
 
             <button type="button" class="btn btn-info btn-lg me-3"
              data-bs-toggle="modal" data-bs-target="#historicoModal">
@@ -321,27 +317,6 @@
     </div>
 
     
-    <div class="modal fade" id="fecharOsGeralModal" tabindex="-1" aria-labelledby="fecharOsGeralModalLabel" aria-hidden="true">
-        <div class="modal-dialog">
-            <div class="modal-content">
-                <div class="modal-header">
-                    <h5 class="modal-title" id="fecharOsGeralModalLabel">Fechamento Geral da OS</h5>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-      
-                </div>
-                <div class="modal-body">
-                    <p class="text-muted">Atenção: O fechamento geral da OS só é possível se **todas as execuções dela estiverem fechadas**.</p>
-                    <div class="mb-3">
-                
-                        <label for="fecharOsGeralNumero" class="form-label">Número da OS para Fechamento Geral</label>
-                        <input type="text" class="form-control" id="fecharOsGeralNumero" required>
-                    </div>
-                    <button type="button" class="btn btn-danger" onclick="fecharOsGeral()">Confirmar Fechamento Geral</button>
-           
-                </div>
-            </div>
-        </div>
-    </div>
 
     <div class="modal fade" id="historicoModal" tabindex="-1" aria-labelledby="historicoModalLabel" aria-hidden="true">
         <div class="modal-dialog modal-xl">
@@ -1027,49 +1002,6 @@
             }
         }
 
-        // --- Função para Fechamento Geral da OS ---
-        async function fecharOsGeral() {
-            const os_numero = document.getElementById('fecharOsGeralNumero').value.trim();
-            if (!os_numero) {
-                alert('Por favor, insira o número da OS para fechamento geral.');
-                return;
-            }
-            if (!confirm(`Tem certeza que deseja fechar GERALMENTE a OS ${os_numero}? Todas as execuções desta OS devem estar fechadas para que o fechamento geral seja processado.`)) {
-                return;
-            }
-
-            console.log(`Tentando fechar OS geral: ${os_numero}`);
-
-            try {
-                const response = await fetch(`/fechar_os_geral/${encodeURIComponent(os_numero)}`, {
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json'
-                    }
-                });
-
-                console.log(`Resposta do servidor:`, response);
-                console.log(`Status da resposta:`, response.status);
-
-                const result = await response.json();
-                console.log(`Resultado JSON:`, result);
-
-                if (response.ok) {
-                    alert(result.msg);
-                    $('#fecharOsGeralModal').modal('hide');
-                    document.getElementById('fecharOsGeralNumero').value = '';
-                    carregarOrdens();
-                    buscarHistorico();
-                    carregarGraficos(); // Atualiza os gráficos
-                } else {
-                    console.error('Erro na resposta:', result);
-                    alert('Erro ao fechar OS geral: ' + (result.erro || 'Erro desconhecido'));
-                }
-            } catch (error) {
-                console.error('Erro na requisição:', error);
-                alert('Erro de conexão ao fechar OS geral: ' + error.message);
-            }
-        }
 
         // --- Funções de Carregamento e Edição de Ordens ---
         async function carregarOrdens() {

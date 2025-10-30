@@ -1,0 +1,1702 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=0.8">
+    <title>Controle de Ordens de Serviço - PHP</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        /* Garante que todas as bordas (verticais e horizontais) das células */
+ /* e cabeçalhos da tabela no modal de histórico fiquem escuras. */
+#historicoModal .table-bordered th,
+#historicoModal .table-bordered td {
+    border-color: #666666 !important; /* Um cinza escuro para todas as bordas */
+    /* Você pode ajustar o valor hexadecimal para o tom que preferir, e.g., #444, #333 */
+}
+
+/* Opcional: Se a linha do topo e de baixo da tabela não estiver escura */
+/* (Isso afeta a borda externa da tabela, se não estiver coberta pelas células) */
+#historicoModal .table-bordered {
+    border-color: #666666 !important;
+}
+
+/* Garante que o fundo do cabeçalho seja distinto */
+#historicoModal .table-bordered thead th {
+    background-color: #e0e0e0; /* Um cinza claro para o fundo dos cabeçalhos */
+    color: #333; /* Cor do texto do cabeçalho */
+}
+
+/* Ajusta o fundo das linhas para garantir que a borda seja visível, */
+/* especialmente se você estiver usando table-striped */
+#historicoModal .table-striped tbody tr:nth-of-type(odd) {
+    background-color: rgba(0, 0, 0, 0.05); /* Um fundo sutil para linhas ímpares */
+}
+
+#historicoModal .table-striped tbody tr:nth-of-type(even) {
+    background-color: #ffffff; /* Fundo branco para linhas pares */
+}
+/* Estilo para a barra de rolagem horizontal flutuante no histórico */
+#historicoModal .table-responsive {
+    max-height: 400px; /* Define uma altura máxima para a área da tabela */
+    overflow-y: auto;  /* Adiciona uma barra de rolagem vertical se o conteúdo exceder a altura */
+    /* Opcional: Para manter as bordas visíveis */
+    border: 1px solid #ddd;
+    border-radius: 5px;
+    padding-bottom: 1px; /* Pequeno padding para garantir que a barra de rolagem horizontal seja totalmente visível */
+}
+
+/* Opcional: Se quiser que o cabeçalho da tabela (thead) fixe ao rolar verticalmente */
+#historicoModal .table thead th {
+    position: sticky;
+    top: 0;
+    background-color: #e0e0e0; /* Use a mesma cor de fundo que definiu para o thead */
+    z-index: 10; /* Garante que o cabeçalho fique acima do conteúdo ao rolar */
+    border-bottom: 1px solid #666666; /* Mantém a borda inferior do cabeçalho */
+}
+        body {
+            padding-top: 20px;
+            background-color: #0080ff; /* Tom de cinza claro */
+        }
+        .container {
+            background-color: #ffffff;
+            padding: 30px;
+            border-radius: 8px;
+            box-shadow: 0 0 10px rgba(0, 0, 0, 1);
+        }
+        .table-responsive {
+            margin-top: 20px;
+        }
+        th, td {
+            white-space: nowrap; /* Impede que o texto quebre para a próxima linha */
+        }
+        .form-label {
+            font-weight: bold;
+            color: #000000;
+        }
+        .form-control {
+            border: 1px solid #ced4da;
+        }
+        .btn-custom {
+            margin-right: 1px;
+        }
+        .footer {
+            margin-top: 30px;
+            padding: 10px;
+            text-align: center;
+            color: #000000;
+        }
+        .total-producao {
+            font-size: 1.2em;
+            font-weight: bold;
+            margin-top: 10px;
+            text-align: right;
+            padding-right: 10px;
+        }
+        .modal-content {
+            background-color: #f8f9fa;
+        }
+        /* Estilo para campos bloqueados */
+        .form-control.bg-light {
+            background-color: #e9ecef !important; /* Fundo mais cinza para campos readonly */
+        }
+        .os-status-fechada {
+            color: red;
+            font-weight: bold;
+        }
+        /* Novo estilo para o container do gráfico */
+        .chart-container {
+            width: 100%;
+            max-width: 600px; /* Limita a largura máxima do gráfico */
+            margin: 30px auto; /* Centraliza e adiciona margem */
+            padding: 20px;
+            background-color: #f8f9fa;
+            border-radius: 8px;
+            box-shadow: 0 0 8px rgba(0, 0, 0, 0.1);
+        }
+    </style>
+<script>
+    // Função para verificar se a OS existe - definida antes do uso
+    async function verificarOsExistente() {
+        const osNumero = document.getElementById('osNumero').value.trim();
+        const osStatusText = document.getElementById('osStatusText');
+        
+        if (!osNumero) {
+            osStatusText.textContent = '';
+            return;
+        }
+
+        try {
+            const response = await fetch(`/verificar_os/${encodeURIComponent(osNumero)}`);
+            const result = await response.json();
+            
+            if (response.ok) {
+                if (result.existe) {
+                    osStatusText.textContent = `OS existente - Cliente: ${result.cliente}, Produto: ${result.produto}`;
+                    osStatusText.className = 'form-text text-success';
+                } else {
+                    osStatusText.textContent = 'Nova OS - será criada';
+                    osStatusText.className = 'form-text text-info';
+                }
+            } else {
+                osStatusText.textContent = 'Erro ao verificar OS';
+                osStatusText.className = 'form-text text-danger';
+            }
+        } catch (error) {
+            console.error('Erro ao verificar OS:', error);
+            osStatusText.textContent = 'Erro de conexão';
+            osStatusText.className = 'form-text text-danger';
+        }
+    }
+
+    // Função para abrir OS - definida antes do uso
+    async function abrirOs() {
+        const osNumero = document.getElementById('osNumero').value.trim();
+        const colaborador = document.getElementById('colaborador').value.trim();
+        const maquina = document.getElementById('maquina').value.trim();
+        const operacaoRealizadaNovaOs = document.getElementById('operacaoRealizadaNovaOs').value.trim();
+        const cliente = document.getElementById('cliente').value.trim();
+        const produto = document.getElementById('produto').value.trim();
+        const quantidadeDefinida = document.getElementById('quantidadeDefinida').value;
+
+        // Validação básica
+        if (!osNumero || !colaborador || !maquina || !operacaoRealizadaNovaOs) {
+            alert('Por favor, preencha todos os campos obrigatórios.');
+            return;
+        }
+
+        try {
+            const response = await fetch('/abrir_os', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify({
+                    os_numero: osNumero,
+                    colaborador: colaborador,
+                    maquina: maquina,
+                    operacao_da_execucao: operacaoRealizadaNovaOs,
+                    cliente: cliente || null,
+                    produto: produto || null,
+                    quantidade_definida: quantidadeDefinida || null
+                })
+            });
+
+            const result = await response.json();
+            
+            if (response.ok) {
+                alert('Execução de OS aberta com sucesso!');
+                
+                // Limpar formulário
+                document.getElementById('formAbrirOs').reset();
+                document.getElementById('osStatusText').textContent = '';
+                
+                // Fechar modal
+                $('#abrirOsModal').modal('hide');
+                
+                // Recarregar dados
+                carregarOrdens();
+                buscarHistorico();
+                // carregarGraficos(); // Comentado temporariamente
+            } else {
+                alert('Erro: ' + result.erro);
+            }
+        } catch (error) {
+            console.error('Erro ao abrir OS:', error);
+            alert('Erro de conexão: ' + error.message);
+        }
+    }
+</script>
+</head>
+<body>
+    <div class="container">
+        <h1 class="mb-4 text-center">Controle de Ordens de Serviço</h1>
+
+        <div class="d-flex justify-content-center mb-4">
+            <button type="button" class="btn btn-primary btn-lg me-3"
+             data-bs-toggle="modal" data-bs-target="#abrirOsModal">
+                Abrir OS
+            </button>
+            <button type="button" class="btn btn-warning btn-lg me-3"
+             data-bs-toggle="modal" data-bs-target="#fecharOsModal">
+                <h5>Fechar OS</h5>
+                <h5>Processo</h5>
+            </button>
+
+            <button type="button" class="btn btn-info btn-lg me-3"
+             data-bs-toggle="modal" data-bs-target="#historicoModal">
+                <h5>Histórico</h5>
+            </button>
+            <button type="button" class="btn btn-secondary btn-lg me-3"
+             data-bs-toggle="modal" data-bs-target="#cartoesRfidModal">
+                <h5>Cartões RFID</h5>
+            </button>
+            <button type="button" class="btn btn-info btn-lg me-3"
+              data-bs-toggle="modal" data-bs-target="#programacaoModal">
+                <h5>Programação</h5>
+                <h6>de Produção</h6>
+            </button>
+            <button type="button" class="btn btn-success btn-lg me-3"
+              data-bs-toggle="modal" data-bs-target="#estoqueModal">
+                <h5>Estoque</h5>
+                <h6>Matéria-Prima</h6>
+            </button>
+            </div>
+
+        <hr>
+
+        <h2 class="mb-3 text-center">OS em Execução</h2>
+
+        <button type="button" class="btn btn-success mb-3"
+         onclick="exportarExcel('/exportar_excel')">
+            Exportar Todas as Execuções para Excel
+        </button>
+        <div class="table-responsive">
+            <table class="table table-striped table-hover table-bordered">
+                <thead>
+                    <tr>
+
+                        <th>OS</th>
+                        <th>Colaborador</th>
+                        <th>Máquina</th>
+                        <th><h6>Nº</h6> Op.</th>
+                        <th>Cliente</th>
+                        <th>Produto</th>
+                        <th><h6>Qtd.</h6><h7>Definida</h7></th>
+                        <th><h6>Qtd.</h6> Prod.</th>
+                        <th><h6>Data</h6> Abertura</th>
+                        <th>Ações</th>
+                    </tr>
+                </thead>
+                <tbody id="ordensTableBody">
+                </tbody>
+
+            </table>
+        </div>
+
+        <hr>
+
+        <!-- Seções de gráficos temporariamente desabilitadas -->
+        <!--
+        <h2 class="mb-3 text-center">Produção em Execução</h2>
+        <div class="chart-container">
+            <canvas id="producaoExecucaoChart"></canvas>
+        </div>
+
+        <hr>
+
+        <h2 class="mb-3 text-center">OS Abertas</h2>
+        <div class="chart-container">
+            <canvas id="osAbertasChart"></canvas>
+        </div>
+
+        <hr>
+
+        <h2 class="mb-3 text-center">Produção em Execução</h2>
+        <div class="chart-container">
+            <canvas id="producaoExecucaoChart"></canvas>
+        </div>
+        -->
+
+    </div>
+
+    <div class="modal fade" id="abrirOsModal" tabindex="-1" aria-labelledby="abrirOsModalLabel" aria-hidden="true">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title" id="abrirOsModalLabel">Abrir Nova Execução de OS</h5>
+
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <form id="formAbrirOs">
+                        <p class="text-muted">Abri/Criar OS</p>
+
+                        <div class="mb-3">
+                            <label for="osNumero" class="form-label">Número da OS</label>
+                            <input type="text" class="form-control" id="osNumero" required onkeyup="verificarOsExistente()">
+
+                            <small id="osStatusText" class="form-text text-muted"></small>
+                        </div>
+                        <div class="mb-3">
+                            <label for="colaborador" class="form-label">Colaborador</label>
+                            <input type="text" class="form-control" id="colaborador" placeholder="Digite o nome ou ID do colaborador" required>
+                            <small class="form-text text-muted">
+                                💡 Dica: Digite o nome completo do colaborador ou seu ID numérico (sistema RFID)
+                            </small>
+                        </div>
+                        <div class="mb-3">
+
+                            <label for="maquina" class="form-label">Máquina</label>
+                            <input type="text" class="form-control" id="maquina" required>
+                        </div>
+                        <div class="mb-3">
+
+                            <label for="operacaoRealizadaNovaOs" class="form-label">Nº Operação</label>
+                            <input type="text" class="form-control" id="operacaoRealizadaNovaOs" placeholder="Ex: 10, 20, 30" required>
+                        </div>
+
+                        <div class="mb-3">
+                            <label for="cliente" class="form-label">Cliente </label>
+                            <input type="text" class="form-control" id="cliente">
+                        </div>
+
+                        <div class="mb-3">
+                            <label for="produto" class="form-label">Produto </label>
+                            <input type="text" class="form-control" id="produto">
+
+                        </div>
+                        <div class="mb-3">
+                            <label for="quantidadeDefinida" class="form-label">Quantidade Definida (PCP) </label>
+                            <input type="number" class="form-control" id="quantidadeDefinida" name="quantidade_definida" value="0" min="0">
+
+                        </div>
+                        <button type="button" class="btn btn-primary" onclick="abrirOs()">Abrir Execução de OS</button>
+                    </form>
+                </div>
+
+            </div>
+        </div>
+    </div>
+
+    <div class="modal fade" id="fecharOsModal" tabindex="-1" aria-labelledby="fecharOsModalLabel" aria-hidden="true">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title" id="fecharOsModalLabel">Fechar Execução de Ordem de Serviço</h5>
+
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <form id="formFecharOs">
+                        <p class="text-muted">Preencha a OS a ser fechada.</p>
+
+                        <input type="hidden" id="fecharExecucaoId"> <div class="mb-3">
+                            <label for="fecharOsNumero" class="form-label">Número da OS</label>
+                            <input type="text" class="form-control" id="fecharOsNumero" required
+
+                            onkeyup="buscarExecucaoParaFechamento()">
+                        </div>
+                        <div class="mb-3">
+                            <label for="fecharColaborador"
+                            class="form-label">Colaborador</label>
+                            <input type="text" class="form-control" id="fecharColaborador" required
+                                onkeyup="buscarExecucaoParaFechamento()">
+                        </div>
+
+                        <div class="mb-3">
+                            <label for="fecharMaquina" class="form-label">Máquina</label>
+                            <input type="text" class="form-control bg-light" id="fecharMaquina" required readonly>
+                        </div>
+                        <div class="mb-3">
+                            <label for="operacaoRealizadaFechamento" class="form-label">Nº Operação</label>
+
+                            <input type="text" class="form-control bg-light" id="operacaoRealizadaFechamento" readonly>
+                        </div>
+                        <div class="mb-3">
+                            <label for="quantidadeAutomatica" class="form-label">Quantidade Automática (ESP32)</label>
+                            <input type="number" class="form-control bg-light" id="quantidadeAutomatica" value="0" readonly>
+                            <small id="ultimaAtualizacao" class="form-text text-muted"></small>
+                        </div>
+                        <div class="mb-3">
+                            <label for="quantidadeManual" class="form-label">Quantidade Manual Adicional</label>
+                            <input type="number" class="form-control" id="quantidadeManual" value="0" min="0">
+                        </div>
+                        <div class="mb-3">
+                            <label for="quantidadeTotal" class="form-label">Quantidade Total Produzida</label>
+                            <input type="number" class="form-control" id="quantidadeTotal" value="0" min="0" max="999999" required readonly>
+                            <small class="form-text text-muted">Se zero, a execução será excluída automaticamente</small>
+                        </div>
+                        <div class="mb-3">
+
+                            <label for="pecasRetrabalho" class="form-label">Peças Retrabalho</label>
+                            <input type="number" class="form-control" id="pecasRetrabalho" value="0" min="0">
+                        </div>
+                        <div class="mb-3">
+
+                            <label for="pecasMortas" class="form-label">Peças Mortas</label>
+                            <input type="number" class="form-control" id="pecasMortas" value="0" min="0">
+                        </div>
+
+                        <div class="mb-3">
+                            <label for="justificativaObservacao" class="form-label">Observação</label>
+                            <textarea class="form-control" id="justificativaObservacao" rows="3" placeholder="Ex: Quebra da máquina X, Reunião da equipe, etc."></textarea>
+
+                        </div>
+                        <button type="button" class="btn btn-warning" id="btnFecharOs" onclick="fecharOs()" disabled>Fechar Execução de OS</button>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+
+
+
+    <div class="modal fade" id="historicoModal" tabindex="-1" aria-labelledby="historicoModalLabel" aria-hidden="true">
+        <div class="modal-dialog modal-xl">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5
+                    class="modal-title" id="historicoModalLabel">Consultar Histórico de Execuções de OS</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <form id="formHistorico" class="mb-4">
+
+                        <div class="row g-3">
+                            <div class="col-md-3">
+                                <label for="buscarOsNumero" class="form-label">Número da OS:</label>
+
+                                <input type="text" class="form-control" id="buscarOsNumero">
+                            </div>
+                            <div class="col-md-3">
+
+                                <label for="buscarColaborador" class="form-label">Colaborador:</label>
+                                <input type="text" class="form-control" id="buscarColaborador">
+                            </div>
+                            <div class="col-md-3">
+
+                                <label for="buscarProduto" class="form-label">Produto:</label>
+                                <input type="text" class="form-control" id="buscarProduto">
+                            </div>
+                            <div class="col-md-3">
+                                <label for="buscarData" class="form-label">Data (Abertura):</label>
+                                <input type="date" class="form-control" id="buscarData">
+                            </div>
+
+                        </div>
+                        <div class="d-flex justify-content-end mt-3">
+                            <button type="button" class="btn btn-primary me-2" onclick="buscarHistorico()">Buscar</button>
+
+                            <button type="button" class="btn btn-secondary" onclick="limparBuscaHistorico()">Limpar</button>
+                        </div>
+                    </form>
+
+                    <button type="button" class="btn btn-success mb-3" id="exportarHistoricoBtn" onclick="exportarHistoricoParaExcel()">
+
+                        Exportar Histórico Filtrado para Excel
+                    </button>
+
+                    <div class="table-responsive">
+                        <table class="table table-striped table-hover table-bordered">
+
+                            <thead>
+                                <tr>
+                                    <th>OS</th>
+                                    <th>Colab</th>
+                                    <th>Máquina</th>
+                                    <th>Cliente</th>
+                                    <th>Produto</th>
+                                    <th><h6>Nº</h6>Op</th>
+                                    <th><h6>Qtd.</h6>Definida</th>
+                                    <th><h6>Qtd.</h6>Produz</th>
+                                    <th>Retrab</th>
+                                    <th><h6>Pçs</h6>Mortas</th>
+                                    <th><h6>Média</h6>Hora</th>
+                                    <th><h6>Data</h6>Abert</th>
+                                    <th><h6>Data</h6>fech.</th>
+                                    <th>Ações</th>
+                                    <th>Obs:</th>
+                                </tr>
+                            </thead>
+                            <tbody id="historicoTableBody">
+                            </tbody>
+                        </table>
+
+                    </div>
+
+                    <div class="total-producao">
+                        Total de Produção Líquida Filtrada: <span id="totalQuantidadeLiquida">0</span>
+
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal de Gestão de Estoque -->
+    <div class="modal fade" id="estoqueModal" tabindex="-1" aria-labelledby="estoqueModalLabel" aria-hidden="true">
+        <div class="modal-dialog modal-xl">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title" id="estoqueModalLabel">Gestão de Estoque - Matéria-Prima</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="row">
+                        <!-- Cadastro de Matéria-Prima -->
+                        <div class="col-md-6">
+                            <h5>Cadastrar Matéria-Prima</h5>
+                            <div class="mb-3">
+                                <label for="tipoMaterial" class="form-label">Tipo de Material</label>
+                                <select class="form-control" id="tipoMaterial">
+                                    <option value="Tubo">Tubo</option>
+                                    <option value="Chapa">Chapa</option>
+                                    <option value="Bobina">Bobina</option>
+                                </select>
+                            </div>
+                            <div class="mb-3">
+                                <label for="tipoInox" class="form-label">Tipo de Inox</label>
+                                <input type="text" class="form-control" id="tipoInox" placeholder="Ex: 304, 316">
+                            </div>
+                            <div class="mb-3">
+                                <label for="fornecedor" class="form-label">Fornecedor</label>
+                                <input type="text" class="form-control" id="fornecedor">
+                            </div>
+                            <div class="mb-3">
+                                <label for="tamanho" class="form-label">Tamanho <span id="unidadeLabel">(metros)</span></label>
+                                <input type="number" class="form-control" id="tamanho" step="0.01" min="0">
+                            </div>
+                            <div class="mb-3" id="espessuraDiv" style="display: none;">
+                                <label for="espessura" class="form-label">Espessura (mm)</label>
+                                <input type="number" class="form-control" id="espessura" step="0.01" min="0">
+                            </div>
+                            <div class="mb-3">
+                                <label for="precoUnitario" class="form-label">Preço Unitário (R$)</label>
+                                <input type="number" class="form-control" id="precoUnitario" step="0.01" min="0">
+                            </div>
+                            <button type="button" class="btn btn-primary" onclick="cadastrarMateriaPrima()">Cadastrar Matéria-Prima</button>
+                        </div>
+
+                        <!-- Cadastro de Fardo -->
+                        <div class="col-md-6">
+                            <h5>Cadastrar Fardo/Lote</h5>
+                            <div class="mb-3">
+                                <label for="materiaPrimaFardo" class="form-label">Matéria-Prima</label>
+                                <select class="form-control" id="materiaPrimaFardo">
+                                    <option value="">Selecione...</option>
+                                </select>
+                            </div>
+                            <div class="mb-3">
+                                <label for="quantidadeItens" class="form-label">Quantidade de <span id="tipoItemLabel">Itens</span></label>
+                                <input type="number" class="form-control" id="quantidadeItens" min="1">
+                            </div>
+                            <div class="mb-3" id="dimensoesDiv" style="display: none;">
+                                <label for="dimensoes" class="form-label">Dimensões (largura x altura)</label>
+                                <input type="text" class="form-control" id="dimensoes" placeholder="Ex: 1.5 x 3.0">
+                            </div>
+                            <div class="mb-3">
+                                <label for="pesoTotal" class="form-label">Peso Total (kg)</label>
+                                <input type="number" class="form-control" id="pesoTotal" step="0.01" min="0">
+                            </div>
+                            <div class="mb-3">
+                                <label for="notaFiscal" class="form-label">Nota Fiscal</label>
+                                <input type="text" class="form-control" id="notaFiscal">
+                            </div>
+                            <button type="button" class="btn btn-success" onclick="cadastrarFardo()">Cadastrar Fardo</button>
+                        </div>
+                    </div>
+
+                    <hr>
+
+                    <!-- Cadastro de Produto -->
+                    <div class="row">
+                        <div class="col-md-12">
+                            <h5>Cadastrar Produto</h5>
+                            <div class="row">
+                                <div class="col-md-3">
+                                    <label for="clienteProduto" class="form-label">Cliente</label>
+                                    <input type="text" class="form-control" id="clienteProduto">
+                                </div>
+                                <div class="col-md-3">
+                                    <label for="codigoProduto" class="form-label">Código do Produto</label>
+                                    <input type="text" class="form-control" id="codigoProduto">
+                                </div>
+                                <div class="col-md-3">
+                                    <label for="medidaBlank" class="form-label">Medida do Blank (mm)</label>
+                                    <input type="number" class="form-control" id="medidaBlank" step="0.01" min="0">
+                                </div>
+                                <div class="col-md-3">
+                                    <label for="tipoInoxNecessario" class="form-label">Tipo Inox Necessário</label>
+                                    <input type="text" class="form-control" id="tipoInoxNecessario">
+                                </div>
+                            </div>
+                            <div class="row mt-3">
+                                <div class="col-md-3">
+                                    <label for="qtdOperacoes" class="form-label">Qtd Operações</label>
+                                    <input type="number" class="form-control" id="qtdOperacoes" min="1" value="1">
+                                </div>
+                                <div class="col-md-3">
+                                    <label for="espessuraSerra" class="form-label">Espessura Serra (mm)</label>
+                                    <input type="number" class="form-control" id="espessuraSerra" step="0.01" min="0" value="2.0">
+                                </div>
+                                <div class="col-md-3">
+                                    <label for="descricaoProduto" class="form-label">Descrição</label>
+                                    <input type="text" class="form-control" id="descricaoProduto">
+                                </div>
+                            </div>
+                            <button type="button" class="btn btn-info mt-3" onclick="cadastrarProduto()">Cadastrar Produto</button>
+                        </div>
+                    </div>
+
+                    <hr>
+
+                    <!-- Controle de Saída de Material -->
+                    <div class="row">
+                        <div class="col-md-12">
+                            <h5>Controle de Saída de Material</h5>
+                            <div class="row">
+                                <div class="col-md-3">
+                                    <label for="osSaida" class="form-label">OS</label>
+                                    <input type="text" class="form-control" id="osSaida">
+                                </div>
+                                <div class="col-md-3">
+                                    <label for="materiaPrimaSaida" class="form-label">Matéria-Prima</label>
+                                    <select class="form-control" id="materiaPrimaSaida">
+                                        <option value="">Selecione...</option>
+                                    </select>
+                                </div>
+                                <div class="col-md-2">
+                                    <label for="quantidadeSaida" class="form-label">Quantidade</label>
+                                    <input type="number" class="form-control" id="quantidadeSaida" min="1">
+                                </div>
+                                <div class="col-md-2">
+                                    <label for="tipoSaida" class="form-label">Tipo</label>
+                                    <select class="form-control" id="tipoSaida">
+                                        <option value="Produção">Produção</option>
+                                        <option value="Perda">Perda</option>
+                                        <option value="Ajuste">Ajuste</option>
+                                    </select>
+                                </div>
+                                <div class="col-md-2">
+                                    <br>
+                                    <button type="button" class="btn btn-danger" onclick="darBaixaMaterial()">Dar Baixa</button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <hr>
+
+                    <!-- Cálculo de Produção -->
+                    <div class="row">
+                        <div class="col-md-12">
+                            <h5>Calcular Quantidade de Produção</h5>
+                            <div class="row">
+                                <div class="col-md-4">
+                                    <label for="produtoCalculo" class="form-label">Produto</label>
+                                    <select class="form-control" id="produtoCalculo">
+                                        <option value="">Selecione...</option>
+                                    </select>
+                                </div>
+                                <div class="col-md-4">
+                                    <label for="tamanhoBarraCalculo" class="form-label">Tamanho da Barra (m)</label>
+                                    <input type="number" class="form-control" id="tamanhoBarraCalculo" step="0.01" min="0">
+                                </div>
+                                <div class="col-md-4">
+                                    <br>
+                                    <button type="button" class="btn btn-warning" onclick="calcularQuantidadeProducao()">Calcular</button>
+                                </div>
+                            </div>
+                            <div id="resultadoCalculo" class="mt-3 alert alert-info" style="display: none;"></div>
+                        </div>
+                    </div>
+
+                    <hr>
+
+                    <!-- Listas -->
+                    <div class="row">
+                        <div class="col-md-6">
+                             <h5>Matéria-Prima Disponível</h5>
+                             <div class="table-responsive">
+                                 <table class="table table-striped table-bordered">
+                                     <thead>
+                                         <tr>
+                                             <th>Tipo</th>
+                                             <th>Inox</th>
+                                             <th>Dimensões</th>
+                                             <th>Disponível</th>
+                                             <th>Fornecedor</th>
+                                         </tr>
+                                     </thead>
+                                     <tbody id="materiaPrimaTableBody"></tbody>
+                                 </table>
+                             </div>
+                         </div>
+                        <div class="col-md-6">
+                            <h5>Produtos Cadastrados</h5>
+                            <div class="table-responsive">
+                                <table class="table table-striped table-bordered">
+                                    <thead>
+                                        <tr>
+                                            <th>Cliente</th>
+                                            <th>Código</th>
+                                            <th>Blank (mm)</th>
+                                            <th>Operações</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="produtosTableBody"></tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal fade" id="editarOsModal" tabindex="-1" aria-labelledby="editarOsModalLabel" aria-hidden="true">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header">
+
+                    <h5 class="modal-title" id="editarOsModalLabel">Editar Execução de Ordem de Serviço</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+
+                    <form id="formEditarOs">
+                        <input type="hidden" id="editExecucaoId">
+                        <div class="mb-3">
+                            <label for="editOsNumero" class="form-label">Número da OS</label>
+
+                            <input type="text" class="form-control" id="editOsNumero" readonly>
+                        </div>
+                        <div class="mb-3">
+                            <label for="editColaborador" class="form-label">Colaborador</label>
+
+                            <input type="text" class="form-control" id="editColaborador" required>
+                        </div>
+                        <div class="mb-3">
+
+                            <label for="editMaquina" class="form-label">Máquina</label>
+                            <input type="text" class="form-control"
+                            id="editMaquina" required>
+                        </div>
+                        <div class="mb-3">
+
+                            <label for="editCliente" class="form-label">Cliente </label>
+                            <input type="text" class="form-control" id="editCliente">
+                        </div>
+                        <div
+                        class="mb-3">
+                            <label for="editProduto" class="form-label">Produto</label>
+                            <input type="text" class="form-control" id="editProduto">
+                        </div>
+
+                        <div class="mb-3">
+                            <label for="editQuantidadeDefinida" class="form-label">Quantidade Definida (PCP)</label>
+                            <input type="number" class="form-control" id="editQuantidadeDefinida" name="quantidade_definida" min="0">
+                        </div>
+
+                        <hr>
+                        <div class="mb-3">
+                            <label for="editOperacaoRealizada" class="form-label">Nº Operação</label>
+
+                            <input type="text" class="form-control" id="editOperacaoRealizada">
+                        </div>
+                        <div class="mb-3">
+                            <label for="editJustificativaObservacao" class="form-label">Observação</label>
+
+                            <textarea class="form-control" id="editJustificativaObservacao" rows="3"></textarea>
+                        </div>
+                        <button type="button" class="btn btn-primary" onclick="salvarEdicaoOs()">Salvar Alterações</button>
+                    </form>
+
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal fade" id="colaboradoresModal" tabindex="-1" aria-labelledby="colaboradoresModalLabel" aria-hidden="true">
+        <div class="modal-dialog modal-xl">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title" id="colaboradoresModalLabel">Gerenciar Colaboradores</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <!-- Conteúdo do modal de colaboradores será implementado -->
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal de Cartões RFID -->
+    <div class="modal fade" id="cartoesRfidModal" tabindex="-1" aria-labelledby="cartoesRfidModalLabel" aria-hidden="true">
+        <div class="modal-dialog modal-xl">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title" id="cartoesRfidModalLabel">Gerenciamento de Cartões RFID</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="row">
+                        <!-- Cadastro de Colaborador -->
+                        <div class="col-md-6">
+                            <h5>Cadastrar Colaborador</h5>
+                            <div class="mb-3">
+                                <label for="nomeColaborador" class="form-label">Nome do Colaborador</label>
+                                <input type="text" class="form-control" id="nomeColaborador" placeholder="Ex: João Silva">
+                            </div>
+                            <div class="mb-3">
+                                <label for="idColaborador" class="form-label">ID do Colaborador</label>
+                                <input type="text" class="form-control" id="idColaborador" placeholder="Ex: 1, 2, 3... (para sistema RFID)">
+                            </div>
+                            <div class="mb-3">
+                                <label for="cargoColaborador" class="form-label">Cargo/Função</label>
+                                <input type="text" class="form-control" id="cargoColaborador" placeholder="Ex: Operador, Soldador, etc.">
+                            </div>
+                            <button type="button" class="btn btn-primary" onclick="cadastrarColaborador()">Cadastrar Colaborador</button>
+                        </div>
+
+                        <!-- Cadastro de Cartão RFID -->
+                        <div class="col-md-6">
+                            <h5>Cadastrar Cartão RFID</h5>
+                            <div class="mb-3">
+                                <label for="inputColaboradorCartao" class="form-label">Colaborador</label>
+                                <input type="text" class="form-control" id="inputColaboradorCartao" placeholder="Digite o nome ou ID do colaborador">
+                                <small class="form-text text-muted">
+                                    💡 Dica: Digite o nome completo do colaborador ou seu ID numérico (sistema RFID)
+                                </small>
+                            </div>
+                            <div class="mb-3">
+                                <label for="selectColaboradorCartao" class="form-label">Ou selecione da lista</label>
+                                <select class="form-control" id="selectColaboradorCartao">
+                                    <option value="">Selecione o colaborador...</option>
+                                </select>
+                            </div>
+                            <div class="mb-3">
+                                <label for="uidCartao" class="form-label">UID do Cartão RFID</label>
+                                <div class="input-group">
+                                    <input type="text" class="form-control" id="uidCartao" placeholder="Aguardando UID do cartão..." readonly>
+                                    <button type="button" class="btn btn-outline-secondary" onclick="capturarUidManual()" id="btnCapturarUid">
+                                        🔄 Capturar UID
+                                    </button>
+                                </div>
+                                <small class="form-text text-muted" id="statusUidText">
+                                    💡 Aproxime o cartão do leitor ESP32 para capturar automaticamente
+                                </small>
+                                <small class="form-text text-success" id="uidCapturadoText" style="display: none;">
+                                    ✅ UID capturado: <span id="uidAtual"></span>
+                                </small>
+                            </div>
+                            <div class="mb-3">
+                                <label for="descricaoCartao" class="form-label">Descrição</label>
+                                <input type="text" class="form-control" id="descricaoCartao" placeholder="Ex: Cartão Principal, Backup, etc.">
+                            </div>
+                            <div class="alert alert-info" role="alert">
+                                <strong>💡 Dica:</strong> Para capturar o UID automaticamente, mantenha o modal aberto e aproxime o cartão do leitor ESP32. O UID será preenchido automaticamente.
+                            </div>
+                            <button type="button" class="btn btn-success" onclick="associarCartaoColaborador()">Associar Cartão</button>
+                        </div>
+                    </div>
+
+                    <hr>
+
+                    <!-- Lista de Colaboradores e Cartões -->
+                    <div class="row">
+                        <div class="col-md-12">
+                            <h5>Colaboradores e Cartões Associados</h5>
+                            <div class="table-responsive">
+                                <table class="table table-striped table-bordered">
+                                    <thead>
+                                        <tr>
+                                            <th>Nome</th>
+                                            <th>Cargo</th>
+                                            <th>UID do Cartão</th>
+                                            <th>Descrição</th>
+                                            <th>Data Associação</th>
+                                            <th>Ações</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="colaboradoresCartoesTableBody">
+                                        <!-- Dados serão carregados dinamicamente -->
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Variáveis globais para gráficos
+        let osAbertasChartInstance = null;
+        let producaoExecucaoChartInstance = null;
+
+        const chartColors = [
+            'rgba(255, 99, 132, 0.8)',
+            'rgba(54, 162, 235, 0.8)',
+            'rgba(255, 205, 86, 0.8)',
+            'rgba(75, 192, 192, 0.8)',
+            'rgba(153, 102, 255, 0.8)',
+            'rgba(255, 159, 64, 0.8)',
+            'rgba(199, 199, 199, 0.8)',
+            'rgba(83, 102, 255, 0.8)',
+            'rgba(255, 99, 255, 0.8)',
+            'rgba(99, 255, 132, 0.8)'
+        ];
+
+        const chartBorderColors = [
+            'rgba(255, 99, 132, 1)',
+            'rgba(54, 162, 235, 1)',
+            'rgba(255, 205, 86, 1)',
+            'rgba(75, 192, 192, 1)',
+            'rgba(153, 102, 255, 1)',
+            'rgba(255, 159, 64, 1)',
+            'rgba(199, 199, 199, 1)',
+            'rgba(83, 102, 255, 1)',
+            'rgba(255, 99, 255, 1)',
+            'rgba(99, 255, 132, 1)'
+        ];
+
+        // --- Função para formatar data ---
+        function formatarDataFrontend(dataString) {
+            if (!dataString) return '';
+            const data = new Date(dataString);
+            return data.toLocaleString('pt-BR');
+        }
+
+        // --- Função para buscar execução para fechamento ---
+        let currentExecucaoIdToClose = null;
+
+        async function buscarExecucaoParaFechamento() {
+            const osNumero = document.getElementById('fecharOsNumero').value.trim();
+            const colaborador = document.getElementById('fecharColaborador').value.trim();
+            
+            if (!osNumero || !colaborador) {
+                // Limpar campos se não há dados suficientes
+                document.getElementById('fecharMaquina').value = '';
+                document.getElementById('operacaoRealizadaFechamento').value = '';
+                document.getElementById('quantidadeAutomatica').value = '0';
+                document.getElementById('ultimaAtualizacao').textContent = '';
+                document.getElementById('fecharExecucaoId').value = '';
+                document.getElementById('btnFecharOs').disabled = true;
+                currentExecucaoIdToClose = null;
+                return;
+            }
+
+            try {
+                const response = await fetch(`/ordens?os=${encodeURIComponent(osNumero)}&colaborador=${encodeURIComponent(colaborador)}`);
+                const execucoes = await response.json();
+                
+                if (execucoes.length > 0) {
+                    const execucao = execucoes[0];
+                    document.getElementById('fecharMaquina').value = execucao.maquina;
+                    document.getElementById('operacaoRealizadaFechamento').value = execucao.operacao_da_execucao;
+                    document.getElementById('quantidadeAutomatica').value = execucao.quantidade_automatica || 0;
+                    document.getElementById('ultimaAtualizacao').textContent = 'Última atualização: ' + formatarDataFrontend(execucao.data_abertura);
+                    document.getElementById('fecharExecucaoId').value = execucao.id;
+                    document.getElementById('btnFecharOs').disabled = false;
+                    currentExecucaoIdToClose = execucao.id;
+                    
+                    // Calcular quantidade total automaticamente
+                    calcularQuantidadeTotal();
+                } else {
+                    // Execução não encontrada
+                    document.getElementById('fecharMaquina').value = '';
+                    document.getElementById('operacaoRealizadaFechamento').value = '';
+                    document.getElementById('quantidadeAutomatica').value = '0';
+                    document.getElementById('ultimaAtualizacao').textContent = 'Execução não encontrada';
+                    document.getElementById('fecharExecucaoId').value = '';
+                    document.getElementById('btnFecharOs').disabled = true;
+                    currentExecucaoIdToClose = null;
+                }
+            } catch (error) {
+                console.error('Erro ao buscar execução:', error);
+                document.getElementById('ultimaAtualizacao').textContent = 'Erro ao buscar execução';
+            }
+        }
+
+        // --- Função para calcular quantidade total ---
+        function calcularQuantidadeTotal() {
+            const quantidadeAutomatica = parseInt(document.getElementById('quantidadeAutomatica').value) || 0;
+            const quantidadeManual = parseInt(document.getElementById('quantidadeManual').value) || 0;
+            const total = quantidadeAutomatica + quantidadeManual;
+            document.getElementById('quantidadeTotal').value = total;
+        }
+
+        // Event listeners para os campos de quantidade
+        document.addEventListener('DOMContentLoaded', function() {
+            document.getElementById('quantidadeManual').addEventListener('input', calcularQuantidadeTotal);
+            document.getElementById('quantidadeAutomatica').addEventListener('input', calcularQuantidadeTotal);
+        });
+
+        // --- Função para fechar OS ---
+        async function fecharOs() {
+            if (!currentExecucaoIdToClose) {
+                alert('Nenhuma execução selecionada para fechar.');
+                return;
+            }
+
+            const quantidadeManual = document.getElementById('quantidadeManual').value;
+            const quantidadeTotal = document.getElementById('quantidadeTotal').value;
+            const pecasRetrabalho = document.getElementById('pecasRetrabalho').value;
+            const pecasMortas = document.getElementById('pecasMortas').value;
+            const justificativaObservacao = document.getElementById('justificativaObservacao').value;
+
+            if (parseInt(quantidadeTotal) < 0) {
+                alert('A quantidade total não pode ser negativa.');
+                return;
+            }
+
+            try {
+                const response = await fetch('/fechar_os', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({
+                        execucao_id: currentExecucaoIdToClose,
+                        quantidade_manual: parseInt(quantidadeManual) || 0,
+                        quantidade_total: parseInt(quantidadeTotal) || 0,
+                        pecas_retrabalho: parseInt(pecasRetrabalho) || 0,
+                        pecas_mortas: parseInt(pecasMortas) || 0,
+                        justificativa_observacao: justificativaObservacao || null
+                    })
+                });
+
+                const result = await response.json();
+                
+                if (response.ok) {
+                    alert('Execução de OS fechada com sucesso!');
+                    
+                    // Limpar formulário
+                    document.getElementById('formFecharOs').reset();
+                    document.getElementById('pecasRetrabalho').value = '0';
+                    document.getElementById('pecasMortas').value = '0';
+                    document.getElementById('justificativaObservacao').value = '';
+                    document.getElementById('fecharExecucaoId').value = '';
+                    document.getElementById('btnFecharOs').disabled = true;
+
+                    currentExecucaoIdToClose = null;
+                    // Resetar visibilidade dos campos para o estado inicial
+                    document.querySelector('label[for="quantidadeAutomatica"]').parentElement.classList.remove('d-none');
+                    document.querySelector('label[for="quantidadeManual"]').parentElement.classList.remove('d-none');
+                    document.getElementById('quantidadeManual').readOnly = false;
+                    carregarOrdens();
+                    buscarHistorico();
+                    // carregarGraficos(); // Desabilitado temporariamente
+                } else {
+                    alert('Erro: ' + result.erro);
+                }
+            } catch (error) {
+                console.error('Erro ao fechar OS:', error);
+                alert('Erro de conexão: ' + error.message);
+            }
+        }
+
+        // --- Funções de Carregamento e Edição de Ordens ---
+        // Inicialização da aplicação
+        document.addEventListener('DOMContentLoaded', function() {
+            carregarOrdens();
+            buscarHistorico();
+            // carregarGraficos(); // Comentado para evitar erro de rota não implementada
+        });
+
+        // --- Funções de Carregamento e Edição de Ordens ---
+        async function carregarOrdens() {
+            const response = await fetch('/ordens');
+            const execucoesAbertas = await response.json();
+            const ordensTableBody = document.getElementById('ordensTableBody');
+            ordensTableBody.innerHTML = '';
+            execucoesAbertas.forEach(exec => {
+                const row = ordensTableBody.insertRow();
+                // LINHA DE INSERÇÃO DO ID EXECUÇÃO REMOVIDA AQUI
+                row.insertCell().textContent = exec.os_numero;
+                row.insertCell().textContent = exec.colaborador;
+                row.insertCell().textContent = exec.maquina;
+                row.insertCell().textContent = exec.operacao_da_execucao;
+                row.insertCell().textContent = exec.cliente;
+                row.insertCell().textContent = exec.produto;
+                row.insertCell().textContent = exec.quantidade_definida;
+                // row.insertCell().textContent = exec.quantidade;
+                 row.insertCell().textContent = exec.quantidade_automatica || 0;
+                 row.insertCell().textContent = formatarDataFrontend(exec.data_abertura);
+                const acoesCell = row.insertCell();
+                const editButton = document.createElement('button');
+                editButton.className = 'btn btn-sm btn-primary btn-custom';
+                editButton.textContent = 'Editar';
+                editButton.onclick = () => editarOsModal(exec.id);
+                acoesCell.appendChild(editButton);
+            });
+        }
+
+        async function editarOsModal(execucao_id) {
+            const response = await fetch(`/os/${execucao_id}`);
+            const execucao = await response.json();
+            if (response.ok) {
+                document.getElementById('editExecucaoId').value = execucao.id;
+                document.getElementById('editOsNumero').value = execucao.os_numero;
+                document.getElementById('editColaborador').value = execucao.colaborador;
+                document.getElementById('editMaquina').value = execucao.maquina;
+                document.getElementById('editCliente').value = execucao.cliente;
+
+                document.getElementById('editProduto').value = execucao.produto;
+                document.getElementById('editQuantidadeDefinida').value = execucao.quantidade_definida;
+                document.getElementById('editOperacaoRealizada').value = execucao.operacao_da_execucao;
+                document.getElementById('editJustificativaObservacao').value = execucao.observacao_execucao;
+                $('#editarOsModal').modal('show');
+            } else {
+                alert('Erro ao carregar execução para edição: ' + execucao.erro);
+            }
+        }
+
+        async function salvarEdicaoOs() {
+            const execucao_id = document.getElementById('editExecucaoId').value;
+            // Campos da execução
+            const colaborador = document.getElementById('editColaborador').value.trim();
+
+            const maquina = document.getElementById('editMaquina').value.trim();
+            const operacao_realizada = document.getElementById('editOperacaoRealizada').value.trim();
+            const justificativa_observacao = document.getElementById('editJustificativaObservacao').value.trim();
+            // Campos da OS principal (serão atualizados se preenchidos)
+            const cliente = document.getElementById('editCliente').value.trim();
+            const produto = document.getElementById('editProduto').value.trim();
+
+            const quantidade_definida = document.getElementById('editQuantidadeDefinida').value;
+            const response = await fetch(`/editar_os/${execucao_id}`, {
+                method: 'PUT',
+                headers: {
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify({
+                    colaborador: colaborador || null,
+                    maquina: maquina || null,
+                    operacao_da_execucao: operacao_realizada || null,
+                    observacao_execucao: justificativa_observacao || null,
+                    cliente: cliente || null,
+                    produto: produto || null,
+                    quantidade_definida: quantidade_definida || null
+                })
+            });
+            const result = await response.json();
+            if (response.ok) {
+                alert(result.msg);
+                $('#editarOsModal').modal('hide');
+                carregarOrdens();
+                buscarHistorico();
+                // carregarGraficos(); // Desabilitado temporariamente
+            } else {
+                alert('Erro ao salvar edição: ' + result.erro);
+            }
+        }
+
+        // --- Funções de Histórico ---
+        async function buscarHistorico() {
+            const os = document.getElementById('buscarOsNumero').value.trim();
+            const colaborador = document.getElementById('buscarColaborador').value.trim();
+            const produto = document.getElementById('buscarProduto').value.trim();
+            const data = document.getElementById('buscarData').value.trim();
+            const url = `/historico?os=${encodeURIComponent(os)}&colaborador=${encodeURIComponent(colaborador)}&produto=${encodeURIComponent(produto)}&data=${encodeURIComponent(data)}`;
+
+            try {
+                const response = await fetch(url);
+                if (!response.ok) {
+                    throw new Error(`HTTP error! status: ${response.status}`);
+                }
+                const data = await response.json();
+
+                const historicoTableBody = document.getElementById('historicoTableBody');
+                historicoTableBody.innerHTML = '';
+
+                let totalQuantidadeLiquidaCalculada = 0;
+
+                // Populate table
+                data.data.forEach(exec => {
+                    totalQuantidadeLiquidaCalculada += exec.quantidade - exec.pecas_mortas;
+
+                    const row = historicoTableBody.insertRow();
+                    row.insertCell().textContent = exec.os_numero;
+                    row.insertCell().textContent = exec.colaborador;
+                    row.insertCell().textContent = exec.maquina;
+                    row.insertCell().textContent = exec.cliente;
+                    row.insertCell().textContent = exec.produto;
+                    row.insertCell().textContent = exec.operacao_da_execucao;
+                    row.insertCell().textContent = exec.quantidade_definida || '-';
+                    row.insertCell().textContent = exec.quantidade;
+                    row.insertCell().textContent = exec.pecas_retrabalho;
+                    row.insertCell().textContent = exec.pecas_mortas;
+                    row.insertCell().textContent = exec.media_hora ? parseInt(exec.media_hora) : '-';
+                    row.insertCell().textContent = formatarDataFrontend(exec.data_abertura);
+                    row.insertCell().textContent = formatarDataFrontend(exec.data_fechamento);
+                    const acoesCell = row.insertCell();
+                    const editButton = document.createElement('button');
+                    editButton.className = 'btn btn-sm btn-primary btn-custom';
+                    editButton.textContent = 'Editar';
+                    editButton.onclick = () => editarOsModal(exec.execucao_id);
+                    acoesCell.appendChild(editButton);
+                    row.insertCell().textContent = exec.observacao_execucao || '-';
+
+                    // Apply style for closed OSs in the history table
+                    if (exec.data_fechamento) {
+                        row.classList.add('os-status-fechada');
+                    }
+                });
+
+                // Update total quantity display
+                document.getElementById('totalQuantidadeLiquida').textContent = (data.total_quantidade_liquida !== undefined && data.total_quantidade_liquida !== null) ? data.total_quantidade_liquida.toLocaleString('pt-BR') : totalQuantidadeLiquidaCalculada.toLocaleString('pt-BR');
+
+            } catch (error) {
+                console.error('Erro ao buscar histórico:', error);
+                alert('Erro ao carregar histórico: ' + error.message);
+            }
+        }
+
+        // --- Funções dos Novos Gráficos ---
+        async function carregarGraficos() {
+            await carregarGraficoOsAbertas();
+            await carregarGraficoProducaoExecucao();
+        }
+
+        async function carregarGraficoOsAbertas() {
+            try {
+                const response = await fetch('/dados_grafico_os_abertas');
+                if (!response.ok) {
+                    throw new Error(`HTTP error! status: ${response.status}`);
+                }
+                const osAbertas = await response.json();
+
+                const labels = osAbertas.map(os => os.os_numero);
+                const data = osAbertas.map(os => os.total_produzido || 0);
+                const backgroundColors = labels.map((_, i) => chartColors[i % chartColors.length]);
+                const borderColors = labels.map((_, i) => chartBorderColors[i % chartBorderColors.length]);
+
+                renderizarGraficoOsAbertas(labels, data, backgroundColors, borderColors);
+            } catch (error) {
+                console.error('Erro ao carregar gráfico de OS abertas:', error);
+            }
+        }
+
+        async function carregarGraficoProducaoExecucao() {
+            try {
+                const response = await fetch('/ordens');
+                if (!response.ok) {
+                    throw new Error(`HTTP error! status: ${response.status}`);
+                }
+                const execucoes = await response.json();
+
+                // Agrupar por máquina e somar a produção automática
+                const producaoPorMaquina = {};
+                execucoes.forEach(exec => {
+                    const maquina = exec.maquina;
+                    const quantidade = exec.quantidade_automatica || 0;
+                    if (producaoPorMaquina[maquina]) {
+                        producaoPorMaquina[maquina] += quantidade;
+                    } else {
+                        producaoPorMaquina[maquina] = quantidade;
+                    }
+                });
+
+                const labels = Object.keys(producaoPorMaquina);
+                const data = Object.values(producaoPorMaquina);
+                const backgroundColors = labels.map((_, i) => chartColors[i % chartColors.length]);
+                const borderColors = labels.map((_, i) => chartBorderColors[i % chartBorderColors.length]);
+
+                renderizarGraficoProducaoExecucao(labels, data, backgroundColors, borderColors);
+            } catch (error) {
+                console.error('Erro ao carregar gráfico de produção em execução:', error);
+            }
+        }
+
+        function renderizarGraficoOsAbertas(labels, data, backgroundColors, borderColors) {
+            const ctx = document.getElementById('osAbertasChart').getContext('2d');
+
+            if (osAbertasChartInstance) {
+                osAbertasChartInstance.destroy();
+            }
+
+            osAbertasChartInstance = new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: labels,
+                    datasets: [{
+                        label: 'OS Aberta',
+                        data: data,
+                        backgroundColor: backgroundColors,
+                        borderColor: borderColors,
+                        borderWidth: 1
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    scales: {
+                        y: {
+                            beginAtZero: true
+                        }
+                    }
+                }
+            });
+        }
+
+        function renderizarGraficoProducaoExecucao(labels, data, backgroundColors, borderColors) {
+            const ctx = document.getElementById('producaoExecucaoChart').getContext('2d');
+
+            if (producaoExecucaoChartInstance) {
+                producaoExecucaoChartInstance.destroy();
+            }
+
+            producaoExecucaoChartInstance = new Chart(ctx, {
+                type: 'doughnut',
+                data: {
+                    labels: labels,
+                    datasets: [{
+                        label: 'Produção por Máquina',
+                        data: data,
+                        backgroundColor: backgroundColors,
+                        borderColor: borderColors,
+                        borderWidth: 1
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    plugins: {
+                        legend: {
+                            position: 'bottom'
+                        }
+                    }
+                }
+            });
+        }
+
+        // Funções adicionais que podem estar sendo chamadas no HTML
+        function limparBuscaHistorico() {
+            document.getElementById('buscarOsNumero').value = '';
+            document.getElementById('buscarColaborador').value = '';
+            document.getElementById('buscarProduto').value = '';
+            document.getElementById('buscarData').value = '';
+            buscarHistorico();
+        }
+
+        function exportarExcel(url) {
+            window.open(url, '_blank');
+        }
+
+        function exportarHistoricoParaExcel() {
+            const os = document.getElementById('buscarOsNumero').value.trim();
+            const colaborador = document.getElementById('buscarColaborador').value.trim();
+            const produto = document.getElementById('buscarProduto').value.trim();
+            const data = document.getElementById('buscarData').value.trim();
+            
+            const params = new URLSearchParams();
+            if (os) params.append('os', os);
+            if (colaborador) params.append('colaborador', colaborador);
+            if (produto) params.append('produto', produto);
+            if (data) params.append('data', data);
+            
+            const url = `/exportar_historico_filtrado?${params.toString()}`;
+            window.open(url, '_blank');
+        }
+
+        // Placeholder functions para modais não implementados
+        function cadastrarMateriaPrima() {
+            alert('Funcionalidade em desenvolvimento');
+        }
+
+        function cadastrarFardo() {
+            alert('Funcionalidade em desenvolvimento');
+        }
+
+        function cadastrarProduto() {
+            alert('Funcionalidade em desenvolvimento');
+        }
+
+        function darBaixaMaterial() {
+            alert('Funcionalidade em desenvolvimento');
+        }
+
+        function calcularQuantidadeProducao() {
+            alert('Funcionalidade em desenvolvimento');
+        }
+
+        // --- Funções para Cartões RFID ---
+        async function cadastrarColaborador() {
+            const nome = document.getElementById('nomeColaborador').value.trim();
+            const id_colaborador = document.getElementById('idColaborador').value.trim();
+            const cargo = document.getElementById('cargoColaborador').value.trim();
+
+            if (!nome) {
+                alert('Por favor, digite o nome do colaborador.');
+                return;
+            }
+
+            if (!id_colaborador) {
+                alert('Por favor, digite o ID do colaborador.');
+                return;
+            }
+
+            try {
+                const response = await fetch('/cadastrar_colaborador', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({
+                        nome: nome,
+                        id_colaborador: id_colaborador,
+                        cargo: cargo || null
+                    })
+                });
+
+                const result = await response.json();
+                
+                if (response.ok) {
+                    alert('Colaborador cadastrado com sucesso!');
+                    
+                    // Limpar formulário
+                    document.getElementById('nomeColaborador').value = '';
+                    document.getElementById('idColaborador').value = '';
+                    document.getElementById('cargoColaborador').value = '';
+                    
+                    // Recarregar dados
+                    await carregarColaboradoresCartoes();
+                } else {
+                    alert('Erro: ' + result.erro);
+                }
+            } catch (error) {
+                console.error('Erro ao cadastrar colaborador:', error);
+                alert('Erro de conexão: ' + error.message);
+            }
+        }
+
+        async function associarCartaoColaborador() {
+            // Primeiro, verificar o input de texto livre
+            const inputColaborador = document.getElementById('inputColaboradorCartao').value.trim();
+            const selectColaborador = document.getElementById('selectColaboradorCartao').value;
+            const uid = document.getElementById('uidCartao').value.trim();
+            const descricao = document.getElementById('descricaoCartao').value.trim();
+
+            let colaboradorId = null;
+
+            // Se há um valor no input de texto, usar ele
+            if (inputColaborador) {
+                colaboradorId = inputColaborador;
+            } else if (selectColaborador) {
+                // Senão, usar o select
+                colaboradorId = selectColaborador;
+            } else {
+                alert('Por favor, digite o nome/ID do colaborador ou selecione da lista.');
+                return;
+            }
+
+            if (!uid) {
+                alert('Por favor, digite o UID do cartão RFID.');
+                return;
+            }
+
+            try {
+                const response = await fetch('/associar_cartao_colaborador', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({
+                        colaborador_id: colaboradorId,
+                        uid: uid,
+                        descricao: descricao || null
+                    })
+                });
+
+                const result = await response.json();
+                
+                if (response.ok) {
+                    alert('Cartão associado com sucesso!');
+                    
+                    // Limpar formulário
+                    document.getElementById('inputColaboradorCartao').value = '';
+                    document.getElementById('selectColaboradorCartao').value = '';
+                    document.getElementById('uidCartao').value = '';
+                    document.getElementById('descricaoCartao').value = '';
+                    
+                    // Recarregar dados
+                    await carregarColaboradoresCartoes();
+                } else {
+                    alert('Erro: ' + result.erro);
+                }
+            } catch (error) {
+                console.error('Erro ao associar cartão:', error);
+                alert('Erro de conexão: ' + error.message);
+            }
+        }
+
+        async function carregarColaboradoresCartoes() {
+            try {
+                const response = await fetch('/listar_cartao_colaborador');
+                const data = await response.json();
+
+                const selectColaborador = document.getElementById('selectColaboradorCartao');
+                const tableBody = document.getElementById('colaboradoresCartoesTableBody');
+
+                // Limpar select e tabela
+                selectColaborador.innerHTML = '<option value="">Selecione o colaborador...</option>';
+                tableBody.innerHTML = '';
+
+                // Preencher select e tabela
+                data.forEach(item => {
+                    // Adicionar ao select se não existe
+                    if (!Array.from(selectColaborador.options).some(option => option.value === item.colaborador_id)) {
+                        const option = document.createElement('option');
+                        option.value = item.colaborador_id;
+                        option.textContent = item.nome;
+                        selectColaborador.appendChild(option);
+                    }
+
+                    // Adicionar linha à tabela
+                    const row = tableBody.insertRow();
+                    row.insertCell().textContent = item.nome;
+                    row.insertCell().textContent = item.cargo || '-';
+                    row.insertCell().textContent = item.uid || '-';
+                    row.insertCell().textContent = item.descricao || '-';
+                    row.insertCell().textContent = item.data_associacao ? new Date(item.data_associacao).toLocaleDateString('pt-BR') : '-';
+                    
+                    const acoesCell = row.insertCell();
+                    if (item.uid) {
+                        const deleteButton = document.createElement('button');
+                        deleteButton.className = 'btn btn-sm btn-danger';
+                        deleteButton.textContent = 'Remover';
+                        deleteButton.onclick = () => removerAssociacaoCartao(item.colaborador_id);
+                        acoesCell.appendChild(deleteButton);
+                    } else {
+                        acoesCell.textContent = 'Sem cartão';
+                    }
+                });
+            } catch (error) {
+                console.error('Erro ao carregar colaboradores e cartões:', error);
+            }
+        }
+
+        async function removerAssociacaoCartao(colaboradorId) {
+            if (!confirm('Tem certeza que deseja remover a associação deste cartão?')) {
+                return;
+            }
+
+            try {
+                const response = await fetch(`/remover_associacao_cartao/${colaboradorId}`, {
+                    method: 'DELETE'
+                });
+
+                const result = await response.json();
+                
+                if (response.ok) {
+                    alert('Associação removida com sucesso!');
+                    await carregarColaboradoresCartoes();
+                } else {
+                    alert('Erro: ' + result.erro);
+                }
+            } catch (error) {
+                console.error('Erro ao remover associação:', error);
+                alert('Erro de conexão: ' + error.message);
+            }
+        }
+
+        // Carregar dados dos cartões RFID quando o modal for aberto
+        document.addEventListener('DOMContentLoaded', function() {
+            // Event listener para carregar dados quando modal abrir
+            document.getElementById('cartoesRfidModal').addEventListener('shown.bs.modal', function () {
+                carregarColaboradoresCartoes();
+                iniciarCapturaUidAutomatica();
+            });
+
+            // Event listener para parar captura quando modal fechar
+            document.getElementById('cartoesRfidModal').addEventListener('hidden.bs.modal', function () {
+                pararCapturaUidAutomatica();
+                limparUidCapturado();
+            });
+        });
+
+        // --- Funções para Captura Automática de UID ---
+        let intervalCapturaUid = null;
+
+        function iniciarCapturaUidAutomatica() {
+            console.log('Iniciando captura automática de UID...');
+            
+            // Atualizar status
+            document.getElementById('statusUidText').innerHTML = '🔄 Aguardando UID do cartão...';
+            document.getElementById('uidCapturadoText').style.display = 'none';
+            
+            // Verificar UID a cada 2 segundos
+            intervalCapturaUid = setInterval(async function() {
+                try {
+                    const response = await fetch('/obter_uid_capturado');
+                    const data = await response.json();
+                    
+                    if (data.uid) {
+                        // UID capturado!
+                        document.getElementById('uidCartao').value = data.uid;
+                        document.getElementById('uidAtual').textContent = data.uid;
+                        document.getElementById('uidCapturadoText').style.display = 'block';
+                        document.getElementById('statusUidText').innerHTML = '✅ UID capturado com sucesso!';
+                        
+                        // Feedback visual
+                        const btnCapturar = document.getElementById('btnCapturarUid');
+                        btnCapturar.innerHTML = '✅ UID Capturado';
+                        btnCapturar.className = 'btn btn-success';
+                        
+                        // Parar captura automática
+                        pararCapturaUidAutomatica();
+                        
+                        // Som de sucesso (se disponível)
+                        if (typeof Audio !== 'undefined') {
+                            const audio = new Audio('data:audio/wav;base64,UklGRnoGAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQoGAACBhYqFbF1fdJivrJBhNjVgodDbq2EcBj+a2/LDciUFLIHO8tiJNwgZaLvt559NEAxQp+PwtmMcBjiR1/LMeSwFJHfH8N2QQAoUXrTp66hVFApGn+DyvmATBTGH0fLVgjAEJnPD7tyLOwUIZbXt559NCApGn+DyvmD/GwU=');
+                            audio.play().catch(e => console.log('Erro ao tocar som:', e));
+                        }
+                    }
+                } catch (error) {
+                    console.error('Erro ao verificar UID capturado:', error);
+                }
+            }, 2000);
+        }
+
+        function pararCapturaUidAutomatica() {
+            if (intervalCapturaUid) {
+                clearInterval(intervalCapturaUid);
+                intervalCapturaUid = null;
+                console.log('Captura automática de UID parada');
+            }
+        }
+
+        function limparUidCapturado() {
+            document.getElementById('uidCartao').value = '';
+            document.getElementById('inputColaboradorCartao').value = '';
+            document.getElementById('selectColaboradorCartao').value = '';
+            document.getElementById('descricaoCartao').value = '';
+            document.getElementById('nomeColaborador').value = '';
+            document.getElementById('idColaborador').value = '';
+            document.getElementById('cargoColaborador').value = '';
+            document.getElementById('uidCapturadoText').style.display = 'none';
+            document.getElementById('statusUidText').innerHTML = '💡 Aproxime o cartão do leitor ESP32 para capturar automaticamente';
+            
+            // Resetar botão
+            const btnCapturar = document.getElementById('btnCapturarUid');
+            btnCapturar.innerHTML = '🔄 Capturar UID';
+            btnCapturar.className = 'btn btn-outline-secondary';
+        }
+
+        async function capturarUidManual() {
+            const btnCapturar = document.getElementById('btnCapturarUid');
+            btnCapturar.innerHTML = '🔄 Capturando...';
+            btnCapturar.disabled = true;
+            
+            try {
+                // Forçar uma verificação imediata
+                const response = await fetch('/obter_uid_capturado');
+                const data = await response.json();
+                
+                if (data.uid) {
+                    document.getElementById('uidCartao').value = data.uid;
+                    document.getElementById('uidAtual').textContent = data.uid;
+                    document.getElementById('uidCapturadoText').style.display = 'block';
+                    document.getElementById('statusUidText').innerHTML = '✅ UID capturado manualmente!';
+                    
+                    btnCapturar.innerHTML = '✅ UID Capturado';
+                    btnCapturar.className = 'btn btn-success';
+                } else {
+                    btnCapturar.innerHTML = '🔄 Capturar UID';
+                    btnCapturar.disabled = false;
+                    alert('Nenhum UID capturado encontrado. Aproxime um cartão do leitor ESP32 e tente novamente.');
+                }
+            } catch (error) {
+                console.error('Erro na captura manual:', error);
+                btnCapturar.innerHTML = '🔄 Capturar UID';
+                btnCapturar.disabled = false;
+                alert('Erro ao capturar UID. Tente novamente.');
+            }
+        }
+    </script>
+</body>
+</html>
